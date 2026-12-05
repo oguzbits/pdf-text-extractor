@@ -56,12 +56,14 @@ function resolveWorkerSpec(): { url: URL; execArgv: string[] } {
   };
 }
 
+const WORKER_OOM_ERROR_CODE = 'ERR_WORKER_OUT_OF_MEMORY';
+
 function isOutOfMemoryError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false;
   }
   const code = 'code' in error ? error.code : undefined;
-  return code === 'ERR_WORKER_OUT_OF_MEMORY';
+  return code === WORKER_OOM_ERROR_CODE;
 }
 
 function mapWorkerExitError(error: unknown): PdfDomainError {

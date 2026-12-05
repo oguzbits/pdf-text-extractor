@@ -2,6 +2,13 @@ import type { ExtractedPage } from '../shared/contract.js';
 import { LIMITS } from '../shared/limits.js';
 
 const DEFAULT_DOWNLOAD_FILENAME = 'extracted-text.txt';
+const BYTES_PER_KB = 1024;
+const BYTES_PER_MB = BYTES_PER_KB * BYTES_PER_KB;
+
+export const COPY_FEEDBACK_MS = {
+  SUCCESS: 2_000,
+  FAILED: 3_000,
+} as const;
 
 export function sanitizeDownloadFilename(originalName: string): string {
   const base = originalName.replace(/^.*[\\/]/, '').trim();
@@ -24,13 +31,13 @@ export function formatCombinedText(pages: readonly ExtractedPage[]): string {
 }
 
 export function formatBytes(bytes: number): string {
-  if (bytes < 1024) {
+  if (bytes < BYTES_PER_KB) {
     return `${bytes} B`;
   }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < BYTES_PER_MB) {
+    return `${(bytes / BYTES_PER_KB).toFixed(1)} KB`;
   }
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / BYTES_PER_MB).toFixed(2)} MB`;
 }
 
 export function triggerTextDownload(filename: string, text: string): void {

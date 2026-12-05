@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { ErrorCode, ExtractResponse } from '../shared/contract.js';
+import { ERROR_CODE, type ErrorCode, type ExtractResponse } from '../shared/contract.js';
 import { extractPdfViaApi } from './api.js';
 
 export type ExtractionState =
@@ -67,7 +67,7 @@ export function usePdfExtraction() {
         setState({
           phase: 'error',
           filename: file.name,
-          code: 'INTERNAL_ERROR',
+          code: ERROR_CODE.INTERNAL_ERROR,
           message: 'An unexpected client error occurred during upload.',
         });
       }

@@ -25,7 +25,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
   - _Multi-package pnpm monorepo (`apps/*`, `packages/*`):_ Unnecessary tooling overhead for a ~15-file single-purpose project.
   - _UI component libraries & Tailwind (ShadCN, Radix UI, Base UI, `lucide-react`):_ The UI uses native semantic elements only (file input, dropzone, buttons, status banners, plain-text page cards) — no modals, comboboxes, popovers, or menus that justify a primitive library or Tailwind toolchain.
   - _TanStack Query / `axios` / `react-router`:_ There is exactly one uncached mutation (`POST /api/extract`) on a single screen; a small `fetch` + `AbortController` + Zod-validated hook is simpler, smaller, and easier to reason about.
-- **Rationale:** Demonstrates end-to-end full-stack engineering and strict scope discipline while keeping setup minimal (`pnpm install && pnpm dev`). Keeping `src/core` completely runtime-agnostic (`Uint8Array -> Result`) preserves the option to run extraction client-side later without rewriting core logic.
+- **Rationale:** Demonstrates end-to-end full-stack engineering and strict scope discipline while keeping setup minimal (`pnpm install`, then `pnpm dev:api` + `pnpm dev:web`, or `pnpm build && pnpm start`). Keeping `src/core` completely runtime-agnostic (`Uint8Array -> Result`) preserves the option to run extraction client-side later without rewriting core logic.
 - **Sources:**
   - Hono (`hono@4.13.23`, `@hono/node-server@2.1.11`, MIT) — npm registry
   - React (`react@19.3.1`, `react-dom@19.3.1`, MIT) & Vite (`vite@8.4.1`, MIT) — npm registry

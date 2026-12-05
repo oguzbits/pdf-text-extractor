@@ -146,13 +146,16 @@ Errors return `{ "code", "message", "requestId" }` with matching `X-Request-Id` 
 
 ```bash
 pnpm install
-pnpm dev
 ```
 
-- Frontend (Vite HMR): `http://localhost:5173` (proxies `/api/*` to the local API)
-- Backend API (Hono via `tsx watch`): `http://127.0.0.1:3000`
+Run API and frontend in two terminals for live reload:
 
-Production single-process build:
+```bash
+pnpm dev:api   # Hono API via tsx watch on http://127.0.0.1:3000
+pnpm dev:web   # Vite HMR frontend on http://localhost:5173 (proxies /api/*)
+```
+
+Or run the single-process production build:
 
 ```bash
 pnpm build
@@ -191,7 +194,8 @@ docker run --rm --read-only -p 3000:3000 pdf-text-extractor
 
 | Command                                | Purpose                                                                    |
 | :------------------------------------- | :------------------------------------------------------------------------- |
-| `pnpm dev`                             | Run API (`tsx watch`) and Vite frontend together                           |
+| `pnpm dev:api`                         | Run Hono API (`tsx watch`) on `http://127.0.0.1:3000`                      |
+| `pnpm dev:web`                         | Run Vite HMR frontend on `http://localhost:5173` (proxies `/api/*`)        |
 | `pnpm build`                           | Build production frontend (`dist/web`) and server (`dist/server`)          |
 | `pnpm start`                           | Start compiled production server (`dist/server/index.js`)                  |
 | `pnpm check`                           | Run `typecheck` (`tsc --noEmit`), `lint` (`eslint .`), and `format:check`  |

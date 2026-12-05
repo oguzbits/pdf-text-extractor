@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { type ExtractedPage, PAGE_STATUS, type PageStatus } from '../../shared/contract.js';
+import { COPY_FEEDBACK_MS } from '../format.js';
 
 interface PageCardProps {
   readonly page: ExtractedPage;
@@ -31,10 +32,10 @@ export function PageCard({ page }: PageCardProps) {
     try {
       await navigator.clipboard.writeText(page.text);
       setCopyState('copied');
-      window.setTimeout(() => setCopyState('idle'), 2000);
+      window.setTimeout(() => setCopyState('idle'), COPY_FEEDBACK_MS.SUCCESS);
     } catch {
       setCopyState('failed');
-      window.setTimeout(() => setCopyState('idle'), 3000);
+      window.setTimeout(() => setCopyState('idle'), COPY_FEEDBACK_MS.FAILED);
     }
   };
 

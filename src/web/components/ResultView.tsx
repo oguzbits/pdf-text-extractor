@@ -1,7 +1,12 @@
 import { useState } from 'react';
 
 import type { ExtractResponse } from '../../shared/contract.js';
-import { formatBytes, formatCombinedText, triggerTextDownload } from '../format.js';
+import {
+  COPY_FEEDBACK_MS,
+  formatBytes,
+  formatCombinedText,
+  triggerTextDownload,
+} from '../format.js';
 import { PageCard } from './PageCard.js';
 import { DocumentStatusBanner } from './StatusBanner.js';
 
@@ -63,10 +68,10 @@ export function ResultView({ filename, fileSize, data, onReset }: ResultViewProp
     try {
       await navigator.clipboard.writeText(combinedText);
       setCopyStatus('copied');
-      window.setTimeout(() => setCopyStatus('idle'), 2000);
+      window.setTimeout(() => setCopyStatus('idle'), COPY_FEEDBACK_MS.SUCCESS);
     } catch {
       setCopyStatus('failed');
-      window.setTimeout(() => setCopyStatus('idle'), 3000);
+      window.setTimeout(() => setCopyStatus('idle'), COPY_FEEDBACK_MS.FAILED);
     }
   };
 
