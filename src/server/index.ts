@@ -61,6 +61,9 @@ function startServer(): void {
         process.exit(0);
       });
     });
+    if ('closeAllConnections' in server && typeof server.closeAllConnections === 'function') {
+      server.closeAllConnections();
+    }
   };
 
   process.once('SIGTERM', () => shutdown('SIGTERM'));
