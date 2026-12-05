@@ -20,7 +20,7 @@ Single-package repository with strict separation between pure logic and I/O:
 - **Clean-code ESLint limits & layer enforcement (application code under `src/`):** `complexity <= 10`, `max-lines-per-function <= 60`, `max-lines <= 300`, `max-depth <= 3`, `max-params <= 4`, `no-nested-ternary`, `no-empty` (`allowEmptyCatch: false`), sorted imports, no unused imports, and `no-restricted-imports` enforcing layer boundaries (`shared`, `core`, `server`, `web`).
 - **Dependency injection over module mocking:** Inject runtime dependencies (`createApp(deps)`) instead of using `vi.mock`. Use explicit discriminated-union state machines in the React UI and correlate every request with `X-Request-Id`. Handle `SIGTERM`/`SIGINT` for graceful shutdown.
 - **No magic values:** Error codes, document/page statuses, HTTP/extraction limits, and classification thresholds live in `as const` dictionaries or `src/shared/limits.ts` and are imported everywhere (including tests).
-- **Fail fast:** Domain and parser errors throw typed errors mapped in one place (`src/server/app.ts`). Unknown errors return `{ code: 'INTERNAL_ERROR', requestId }` only — never raw messages or stack traces. No silent `catch` blocks, no fabricated fallback text.
+- **Fail fast:** Domain and parser errors throw typed errors mapped in one place (`src/server/error-mapping.ts`). Unknown errors return `{ code: 'INTERNAL_ERROR', requestId }` only — never raw messages or stack traces. No silent `catch` blocks, no fabricated fallback text.
 - **SoC over DRY / YAGNI:** Keep modules small and single-purpose. Do not introduce speculative abstractions, frameworks, or infrastructure outside [docs/scope.md](docs/scope.md).
 - **Verify before deciding:** Check installed package docs and signatures rather than guessing APIs from memory.
 
@@ -44,7 +44,7 @@ Single-package repository with strict separation between pure logic and I/O:
 
 - **Work directly on `main`:** Do not create feature branches or PRs unless explicitly requested.
 - **Small, revertible commits:** Commit logical steps cleanly. Never bypass Git hooks (`--no-verify`) and never force-push.
-- **Git hooks, CI & agent guardrails:** Husky runs `lint-staged` + `pnpm check` on `pre-commit` and `pnpm test` on `pre-push`. GitHub Actions CI runs `format:check`, `check`, `test`, `build`, and `pnpm audit --prod --audit-level=high` on every push to `main`. Workspace Antigravity hooks (`.agents/hooks.json`) deterministically block unsafe shell actions (`--no-verify`, force-push, `.env`/key reads) and run `pnpm check` before stopping on code changes.
+- **Git hooks, CI & agent guardrails:** Husky runs `lint-staged` + `pnpm check` on `pre-commit` and `pnpm test` on `pre-push`. GitHub Actions CI runs `pnpm check` (`typecheck`, `lint`, `format:check`), `pnpm test`, `pnpm build`, and `pnpm audit --prod --audit-level=high` on every push to `main`. Workspace Antigravity hooks (`.agents/hooks.json`) deterministically block unsafe shell actions (`--no-verify`, force-push, `.env`/key reads) and run `pnpm check` before stopping on code changes.
 - **Portable docs:** Use relative Markdown links only; never embed absolute machine paths.
 
 ## 5. Definition of Done

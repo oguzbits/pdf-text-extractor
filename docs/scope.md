@@ -17,9 +17,9 @@
 
 1. **Web Interface (`src/web`)**
    - Single-PDF upload via drag-and-drop and accessible file picker (`.pdf`).
-   - Clear loading state, user-friendly error messages, and document-level status banners (extracted, blank, scanned, or partially scanned).
+   - Clear loading state with `Cancel` abort, dismissible error banners (`Clear`), and document-level status banners (extracted, blank, scanned, or partially scanned).
    - Page-by-page plain-text output showing page number, page status (`text`, `empty`, `scanned`), and character count (no `dangerouslySetInnerHTML`, no auto-linking of extracted URLs).
-   - Actions: copy individual page text, copy full document text, and download UTF-8 `.txt` with explicit page markers (`--- Page N ---`), sanitized filename, and `URL.revokeObjectURL()` cleanup.
+   - Actions: `Clear` result, copy individual page text, copy full document text, and download UTF-8 `.txt` with explicit page markers (`--- Page N ---`), sanitized filename, and `URL.revokeObjectURL()` cleanup.
 2. **Backend API (`src/server`)**
    - `POST /api/extract` (`multipart/form-data`, field `file`) and `GET /api/health`.
    - Content-based validation: non-empty payload, offset-0 `%PDF-` magic-byte signature, and `.pdf` extension agreement (tolerating generic `application/octet-stream` browser MIME types when `.pdf` + `%PDF-` match).
@@ -35,13 +35,14 @@
    - Structured JSON logging with allowlisted operational metadata only (no text content, no filenames, no raw parser errors).
 3. **Pure Extraction Core (`src/core`)**
    - Local, deterministic PDF.js-based text extraction (`unpdf`), zero external APIs or LLMs.
-   - Accurate German text handling: Unicode NFC normalization (`ä, ö, ü, Ä, Ö, Ü, ß, §, €`), control-character and BOM cleanup, soft-hyphen (`\u00AD`) removal, and verbatim preservation of hard line-break hyphens to avoid corrupting compound words.
+   - Geometry-based line/paragraph reconstruction (`assemblePageText`: baseline grouping, horizontal word-gap recovery, adaptive `\n\n` paragraph breaks) and visible `FreeText`/AcroForm `Widget` annotation extraction (excluding `Hidden` and `NoView` annotations).
+   - Accurate German text handling: Unicode NFC normalization (`ä, ö, ü, Ä, Ö, Ü, ß, §, €`), Wingdings/Symbol PUA checkbox/bullet mapping (`☐`, `☑`, `☒`, `•`), control-character and BOM cleanup, soft-hyphen (`\u00AD`) removal, and verbatim preservation of hard line-break hyphens to avoid corrupting compound words.
    - Per-page classification distinguishing `text`, `empty` (no text and no images), and `scanned` (negligible text with image coverage), plus document-level `partial_scan` detection for hybrid PDFs. `inspectPages()` runs lazily only when at least one page falls below the text threshold.
 4. **Synthetic Test Suite (`tests/`)**
    - Deterministic, script-generated synthetic PDF fixtures (`pdfkit`) — zero real, personal, or confidential documents.
 5. **Reproducibility & Lightweight CI**
    - Husky local hooks (`pre-commit`, `pre-push`).
-   - Minimal GitHub Actions CI workflow (`.github/workflows/ci.yml`): SHA-pinned actions, read-only permissions, `format:check`, `check`, `test`, `build`, `pnpm audit --prod --audit-level=high`.
+   - Minimal GitHub Actions CI workflow (`.github/workflows/ci.yml`): SHA-pinned actions, read-only permissions, `pnpm check` (`typecheck`, `lint`, `format:check`), `pnpm test`, `pnpm build`, `pnpm audit --prod --audit-level=high`.
    - Minimal single-container multi-stage `Dockerfile` (`node:24-alpine`, non-root `USER node`, verified with `docker run --read-only`) as an optional zero-toolchain-setup runner for reviewers.
 
 ## Out of Scope
@@ -81,3 +82,6 @@
 | 16  | Extraction timeout                | Slow/stalled worker probe with short test timeout                                 | HTTP `408`, `code: 'EXTRACTION_TIMEOUT'`; worker terminated cleanly                                                   |
 | 17  | Concurrency limit                 | Concurrent in-flight requests exceeding `MAX_CONCURRENT_EXTRACTIONS`              | Excess request gets HTTP `429`, `code: 'TOO_MANY_REQUESTS'`; slot released after completion                           |
 | 18  | Privacy & security headers        | Logger spy + response header check across success/error cases                     | Zero log entries contain filenames or document text; `Cache-Control: no-store` and CSP headers present                |
+| 19  | Filled forms & hidden annotations | `createAnnotatedFormPdf()` & `createVisibleAndHiddenAnnotationsPdf()`             | Visible `FreeText` and AcroForm `Widget` text/choice values extracted; `Hidden`/`NoView` annotations excluded         |
+| 20  | Wingdings PUA symbols             | Synthetic text containing `U+F06F`, `U+F0FE`, `U+F0FD`, `U+F0B7`                  | Idempotently mapped to standard Unicode (`☐`, `☑`, `☒`, `•`)                                                          |
+| 21  | Page without `/Contents` stream   | `createNoPageContentsPdf()` (minimal ASCII PDF)                                   | HTTP `200`, `documentStatus: 'empty'`, `pages[0].status: 'empty'`, zero crashes                                       |

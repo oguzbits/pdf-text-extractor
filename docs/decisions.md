@@ -4,16 +4,16 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ## Summary
 
-| ID     | Topic                                 | Decision                                                                                                   |
-| :----- | :------------------------------------ | :--------------------------------------------------------------------------------------------------------- |
-| ADR-01 | Architecture & Stack                  | Single-package TS full-stack: Hono API + React/Vite UI, plain CSS, native `fetch` (6 runtime deps)         |
-| ADR-02 | PDF Extraction Engine                 | `unpdf@2.2.3` (MIT, bundles `pdfjs-dist@6.5.438`)                                                          |
-| ADR-03 | Worker Isolation & Limits             | Node `worker_threads` with hard timeout, V8 `resourceLimits`, and `AbortSignal`                            |
-| ADR-04 | Scan & Blank Page Detection           | Page-level `text` / `empty` / `scanned` + lazy `inspectPages()` + `partial_scan`                           |
-| ADR-05 | German Text Normalization             | Unicode NFC + soft-hyphen strip; verbatim hard line-break hyphens                                          |
-| ADR-06 | Privacy, HTTP & Validation            | In-memory only, `%PDF-` magic bytes, allowlisted logs, `secureHeaders`, `no-store`                         |
-| ADR-07 | Synthetic Test Fixtures               | `pdfkit@0.21.0` deterministic fixture generator                                                            |
-| ADR-08 | CI, Docker & Deterministic Guardrails | Minimal GitHub Actions CI, single `Dockerfile` (`--read-only`), ESLint import guards, `.agents/hooks.json` |
+| ID     | Topic                                 | Decision                                                                                                            |
+| :----- | :------------------------------------ | :------------------------------------------------------------------------------------------------------------------ |
+| ADR-01 | Architecture & Stack                  | Single-package TS full-stack: Hono API + React/Vite UI, plain CSS, native `fetch` (6 runtime deps)                  |
+| ADR-02 | PDF Extraction Engine                 | `unpdf@2.2.3` (MIT, bundles `pdfjs-dist@6.5.438`)                                                                   |
+| ADR-03 | Worker Isolation & Limits             | Node `worker_threads` with hard timeout, V8 `resourceLimits`, and `AbortSignal`                                     |
+| ADR-04 | Scan & Blank Page Detection           | Page-level `text` / `empty` / `scanned` + lazy `inspectPages()` + `partial_scan`                                    |
+| ADR-05 | Layout, Annotations & Normalization   | Geometry line/paragraph assembly, visible `FreeText`/`Widget` annotations (no `Hidden`/`NoView`), NFC + PUA mapping |
+| ADR-06 | Privacy, HTTP & Validation            | In-memory only, `%PDF-` magic bytes, allowlisted logs, `secureHeaders`, `no-store`                                  |
+| ADR-07 | Synthetic Test Fixtures               | `pdfkit@0.21.0` deterministic fixture generator                                                                     |
+| ADR-08 | CI, Docker & Deterministic Guardrails | Minimal GitHub Actions CI, single `Dockerfile` (`--read-only`), ESLint import guards, `.agents/hooks.json`          |
 
 ---
 
@@ -82,7 +82,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ## ADR-05: Line/Paragraph Reconstruction & German Text Normalization
 
-- **Decision:** Reconstruct lines and paragraphs deterministically from PDF.js `TextItem` geometry (`assemblePageText`: baseline Y grouping tolerant of superscripts, horizontal X-gap word-space recovery, and adaptive `\n\n` paragraph breaks using the page's median line spacing with a `1.6x` font-size floor), and append filled PDF `FreeText` and AcroForm `Widget` text/choice annotation values (`page.getAnnotations()`) ordered top-to-bottom. Then apply a pure, idempotent `normalizePageText()` pipeline: normalize line endings (`\r\n`/`\r` → `\n`), strip control characters and BOM (preserving `\t` and `\n`), map common Windows Wingdings/Symbol Private Use Area checkboxes/bullets (`U+F06F`, `U+F0FE`, `U+F0FD`, `U+F0B7`, etc.) to standard Unicode (`☐`, `☑`, `☒`, `•`), normalize Unicode to **NFC** (`.normalize('NFC')`), remove soft hyphens (`\u00AD`), and collapse 3+ consecutive newlines to `\n\n`. Preserve hard line breaks and hard hyphens (`-`) verbatim.
+- **Decision:** Reconstruct lines and paragraphs deterministically from PDF.js `TextItem` geometry (`assemblePageText`: baseline Y grouping tolerant of superscripts, horizontal X-gap word-space recovery, and adaptive `\n\n` paragraph breaks using the page's median line spacing with a `1.6x` font-size floor), and append visible filled PDF `FreeText` and AcroForm `Widget` text/choice annotation values (`extract-annotations.ts`, excluding `Hidden` `0x02` and `NoView` `0x20` annotations) ordered top-to-bottom. Then apply a pure, idempotent `normalizePageText()` pipeline: normalize line endings (`\r\n`/`\r` → `\n`), strip control characters and BOM (preserving `\t` and `\n`), map common Windows Wingdings/Symbol Private Use Area checkboxes/bullets (`U+F06F`, `U+F0FE`, `U+F0FD`, `U+F0B7`, etc.) to standard Unicode (`☐`, `☑`, `☒`, `•`), normalize Unicode to **NFC** (`.normalize('NFC')`), remove soft hyphens (`\u00AD`), and collapse 3+ consecutive newlines to `\n\n`. Preserve hard line breaks and hard hyphens (`-`) verbatim.
 - **Rejected Alternatives:**
   - _Global regex de-hyphenation (`-\n` → `""`):_ Silently corrupts valid German compound words and suspended hyphens (`BGB-Vertrag`, `E-Mail`, `Vertrags-\nund Nutzungsbedingungen`).
   - _No normalization at all:_ Leaves decomposed NFD umlauts (`a` + `\u0308`) and soft hyphens in copied/downloaded text, breaking search and copy-paste reliability.
@@ -114,7 +114,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ## ADR-07: Synthetic Test Fixture Generation with `pdfkit@0.21.0`
 
-- **Decision:** Generate all test PDFs programmatically via `tests/fixtures/generate.ts` using `pdfkit@0.21.0` (MIT) and `@types/pdfkit@0.17.7` as dev dependencies.
+- **Decision:** Generate all test PDFs programmatically via `tests/fixtures/generate.ts` using `pdfkit@0.21.0` (MIT) and `@types/pdfkit@0.17.7` as dev dependencies, complemented by minimal readable ASCII PDFs directly in code (`createNoPageContentsPdf`, `createVisibleAndHiddenAnnotationsPdf`) for low-level spec edge cases that `pdfkit` does not emit.
 - **Rejected Alternatives:**
   - _`pdf-lib@1.17.1`:_ Unmaintained since 2022-05-12 and lacks native PDF password encryption (`userPassword`) without third-party forks.
   - _Committed static binary PDFs:_ Harder to audit, bloat Git history, and risk accidental inclusion of metadata or real document fragments.
@@ -127,7 +127,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
 ## ADR-08: Lightweight CI, Single-Container `Dockerfile` & Deterministic Guardrails
 
 - **Decision:**
-  - Add a minimal `.github/workflows/ci.yml` running `pnpm format:check`, `pnpm check`, `pnpm test`, `pnpm build`, and `pnpm audit --prod --audit-level=high` on `main` using SHA-pinned GitHub Actions, `permissions: { contents: read }`, `persist-credentials: false`, and `require-lockfile: true`.
+  - Add a minimal `.github/workflows/ci.yml` running `pnpm check` (`typecheck`, `lint`, `format:check`), `pnpm test`, `pnpm build`, and `pnpm audit --prod --audit-level=high` on `main` using SHA-pinned GitHub Actions, `permissions: { contents: read }`, `persist-credentials: false`, and `require-lockfile: true`.
   - Add a minimal multi-stage `Dockerfile` (`node:24-alpine`, non-root `USER node`) + `.dockerignore`, verified with `docker build` and `docker run --rm --read-only -p 3000:3000`.
   - Enforce layer boundaries via built-in ESLint `no-restricted-imports` (zero extra tooling) and add lightweight Antigravity lifecycle hooks (`.agents/hooks.json`) blocking unsafe shell bypasses (`--no-verify`, force-push, `.env`/key access) and running `pnpm check` before ending a code-changing turn.
 - **Rejected Alternatives:**
