@@ -1,10 +1,16 @@
 # PDF Text Extractor
 
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6%20strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Hono](https://img.shields.io/badge/Hono-4-E36002?logo=hono&logoColor=white)](https://hono.dev/)
+[![PDF.js](https://img.shields.io/badge/unpdf-PDF.js%206.5-1F2937)](https://github.com/unjs/unpdf)
+[![Node](https://img.shields.io/badge/Node-%E2%89%A524-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+
 A small, privacy-first full-stack web application that extracts plain text from uploaded PDF documents page by page — locally, in memory, with zero external APIs or persistence.
 
 > **User Story:** As a customer, I want to be able to get the text content of a PDF so that I don't have to copy it by myself.
 
-## Features
+## What it does
 
 - **Web interface:** Accessible drag-and-drop and file-picker upload, loading state with `Cancel` abort, dismissible error banners, per-page plain-text view with `Clear`, copy-page, copy-all, and UTF-8 `.txt` download with explicit page markers (`--- Page N ---`).
 - **Local deterministic parsing:** Built on `unpdf@2.2.3` (bundling Mozilla PDF.js `6.5.438`, zero native dependencies, no LLMs, no outbound calls).
@@ -12,6 +18,127 @@ A small, privacy-first full-stack web application that extracts plain text from 
 - **Filled forms & annotations:** Extracts visible `FreeText` and AcroForm text/choice `Widget` values alongside page body text while excluding `Hidden` and `NoView` annotations.
 - **Page-level scan & blank detection:** Distinguishes `text`, `empty` (blank), and `scanned` (image-only) pages, reporting `partial_scan` warnings with affected page numbers for hybrid contracts while still extracting digital and OCR-layered pages.
 - **In-memory only & hardened:** Never writes uploaded bytes or text to disk, validates `%PDF-` magic bytes + `.pdf` extension, isolates parsing inside `node:worker_threads` with hard timeouts and V8 heap limits, and logs only allowlisted operational metadata.
+
+_Intentionally out of scope:_ OCR for image-only scans, password unlocking, 2D table/column layout reconstruction, persistence, and cloud deployment. Full scope: [docs/scope.md](docs/scope.md).
+
+## Tech stack
+
+Only **6 pinned runtime dependencies** (`unpdf`, `hono`, `@hono/node-server`, `zod`, `react`, `react-dom`) — no UI component framework or query library overhead for a single-screen upload workflow.
+
+| Layer                | Technology                                                                                                                                                                                       |
+| :------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frontend             | [React 19](https://react.dev/), [Vite 8](https://vite.dev/), plain CSS design tokens, native `fetch` + `AbortController`                                                                         |
+| Backend              | [Hono 4](https://hono.dev/) (`@hono/node-server`), `node:worker_threads` isolation, allowlisted JSON stdout logger                                                                               |
+| PDF Engine           | [unpdf 2.2.3](https://github.com/unjs/unpdf) (MIT, bundles Mozilla PDF.js `6.5.438`, zero native deps)                                                                                           |
+| Contracts & Quality  | [Zod 4](https://zod.dev/) SSOT in `src/shared`, strict TypeScript 6, ESLint 10 (`no-restricted-imports` layer guards), Prettier, Vitest 5, `pdfkit` synthetic fixtures, Husky, GitHub Actions CI |
+| Container (optional) | Multi-stage `node:24-alpine` non-root `Dockerfile`, verified with `docker run --read-only`                                                                                                       |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser (React 19 SPA)"]
+    UI["UploadZone / ResultView (plain text only)"]
+  end
+
+  subgraph Server["Node.js Process (In-Memory Only)"]
+    API["Hono API (secureHeaders, bodyLimit, X-Request-Id)"]
+    Val["validatePdfUpload (%PDF- offset 0, .pdf, size)"]
+    Worker["worker_threads (10s timeout, 256MB V8 heap cap, max 3)"]
+    Core["src/core (unpdf 2.2.3, geometry assembly, visible annotations, lazy inspectPages)"]
+    Log["JSON Logger (allowlisted metadata only)"]
+  end
+
+  Shared["src/shared (Zod schemas, error codes, LIMITS)"]
+
+  UI -- "POST /api/extract (multipart)" --> API
+  API --> Val
+  Val --> Worker
+  Worker --> Core
+  API --> Log
+  Shared -. "contract" .- UI
+  Shared -. "contract" .- API
+  Shared -. "limits" .- Core
+```
+
+### Request lifecycle (`POST /api/extract`)
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant A as Hono API
+  participant W as Worker Thread
+  participant C as Pure Core (unpdf)
+
+  B->>A: POST /api/extract (multipart file)
+  A->>A: Enforce streaming bodyLimit + %PDF- magic bytes + .pdf
+  alt Invalid / empty / oversized
+    A-->>B: 400 / 413 / 415 ApiError + X-Request-Id (no-store)
+  else Valid PDF upload
+    A->>W: Spawn isolated worker (V8 heap cap, 10s deadline, AbortSignal)
+    W->>C: Open PDF (no fetch/XFA/warnings), check numPages <= 50
+    C->>C: Assemble lines/paragraphs, visible annotations, NFC & PUA cleanup
+    opt Any page below 20 non-whitespace chars
+      C->>C: Lazy inspectPages() for scan vs. blank classification
+    end
+    C-->>W: Typed ExtractResponse (pdf.loadingTask.destroy() in finally)
+    W-->>A: Result or typed domain error (terminate worker)
+    A->>A: Log metadata only (no filename, no text)
+    A-->>B: 200 JSON (Cache-Control: no-store) or mapped 408/422/429
+  end
+```
+
+### Project structure
+
+Layer boundaries are enforced deterministically via ESLint `no-restricted-imports`:
+
+```text
+src/
+├── shared/   # Zod contracts, inferred types, error/status enums, LIMITS (SSOT)
+├── core/     # Pure deterministic validation, geometry assembly, annotations, normalization, PDF extraction
+├── server/   # Hono HTTP API, isolated worker_threads runner, allowlisted JSON logger
+└── web/      # Thin React + Vite SPA, plain CSS design tokens, Zod-validated fetch
+tests/
+├── fixtures/ # Deterministic synthetic PDF factory (pdfkit + minimal ASCII PDFs) — zero real PDFs
+├── core/     # Unit tests for validation, assembly, annotations, normalization, classification, extraction
+├── server/   # HTTP integration & worker timeout/concurrency/cancellation/privacy tests
+├── web/      # Download filename sanitization & formatting tests
+└── hooks/    # Deterministic workspace agent-hook guardrail tests
+```
+
+## Key decisions
+
+- **Full-stack Node API + pure core over pure client SPA:** Shows server-side validation, resource isolation, and privacy-safe logging while keeping `src/core` runtime-agnostic (`Uint8Array -> Result`).
+- **`unpdf@2.2.3` over `pdf-parse`, `pdf2json`, or `mupdf`:** Ships patched PDF.js `6.5.438` with zero native dependencies, MIT license, and built-in `inspectPages()` for exact image-coverage scan detection.
+- **`worker_threads` hard timeouts + V8 `resourceLimits`:** `Promise.race` cannot interrupt CPU-bound parsing or contain decompression bombs; terminating an isolated worker keeps the HTTP server healthy.
+- **Plain-text fidelity over speculative reflow / 2D table heuristics:** Preserves hard line breaks and German compound hyphens (`BGB-Vertrag`, `Vertrags-\nund Nutzungsbedingungen`) verbatim while reconstructing clear `\n\n` paragraph breaks from geometry.
+- **Zero UI or query libraries:** Native semantic HTML + plain CSS tokens + a 35-line `fetch`/`AbortController` state machine keep the bundle minimal and readable.
+
+Full rationale and verified sources: [docs/decisions.md](docs/decisions.md) · Build plan: [docs/plan.md](docs/plan.md) · Engineering rules & DoD: [AGENTS.md](AGENTS.md).
+
+## API reference
+
+- `GET /api/health` → `200 { "status": "ok" }`
+- `POST /api/extract` (`multipart/form-data`, field `file`, response header `Cache-Control: no-store`)
+
+```bash
+curl -sS -F "file=@sample.pdf" http://127.0.0.1:3000/api/extract
+```
+
+```json
+{
+  "totalPages": 2,
+  "totalChars": 412,
+  "documentStatus": "partial_scan",
+  "scannedPages": [2],
+  "pages": [
+    { "pageNumber": 1, "text": "...", "status": "text", "charCount": 412 },
+    { "pageNumber": 2, "text": "", "status": "scanned", "charCount": 0 }
+  ]
+}
+```
+
+Errors return `{ "code", "message", "requestId" }` with matching `X-Request-Id` header and never expose stack traces or raw parser internals.
 
 ## Quickstart
 
@@ -22,10 +149,10 @@ pnpm install
 pnpm dev
 ```
 
-- Frontend (Vite dev server): `http://localhost:5173` (proxies `/api/*` to the local API)
-- Backend API (Hono): `http://127.0.0.1:3000`
+- Frontend (Vite HMR): `http://localhost:5173` (proxies `/api/*` to the local API)
+- Backend API (Hono via `tsx watch`): `http://127.0.0.1:3000`
 
-To run the single-process production build locally:
+Production single-process build:
 
 ```bash
 pnpm build
@@ -33,9 +160,9 @@ pnpm start
 # Serves both UI and API same-origin on http://127.0.0.1:3000
 ```
 
-### Optional: Single-Container Docker (Zero Local Node/pnpm Setup)
+### Optional: Single-container Docker (`--read-only`)
 
-No `docker-compose` is needed — there are no backing services (no database, cache, or queue). Running with `--read-only` verifies the in-memory-only guarantee at the OS level:
+No `docker-compose` is needed — there are no backing services (no database, cache, or queue). Running with `--read-only` proves the in-memory-only invariant at the OS level:
 
 ```bash
 docker build -t pdf-text-extractor .
@@ -43,32 +170,7 @@ docker run --rm --read-only -p 3000:3000 pdf-text-extractor
 # Open http://localhost:3000
 ```
 
-## Architecture
-
-Single-package TypeScript repository with ESLint-enforced layer boundaries (`no-restricted-imports`):
-
-```text
-src/
-├── shared/   # Zod contracts, inferred types, error/status enums, LIMITS (SSOT)
-├── core/     # Pure deterministic validation, normalization, classification, PDF extraction
-├── server/   # Hono HTTP API, isolated worker_threads runner, allowlisted JSON logger
-└── web/      # Thin React + Vite SPA, plain CSS design tokens, Zod-validated fetch
-tests/
-├── fixtures/ # Deterministic synthetic PDF factory (pdfkit) — zero real/personal PDFs
-├── core/     # Unit tests for validation, normalization, classification, extraction
-├── server/   # HTTP integration & worker isolation/timeout/concurrency/privacy tests
-├── web/      # Download filename sanitization & formatting tests
-└── hooks/    # Deterministic agent-hook guardrail tests
-```
-
-Full scope, architecture decision records (ADRs), and step-by-step plan live in:
-
-- [docs/scope.md](docs/scope.md) — In/Out of scope, assumptions, and 18 acceptance test cases
-- [docs/decisions.md](docs/decisions.md) — 8 ADRs covering stack, library comparison, worker isolation, scan classification, German normalization, security, fixtures, and CI/Docker
-- [docs/plan.md](docs/plan.md) — Build plan and verification commands
-- [AGENTS.md](AGENTS.md) — Engineering standards, security invariants, and Definition of Done
-
-## Limits, Privacy & Security
+## Limits, privacy & security
 
 | Guard                 | Default                                          | HTTP Response                             |
 | :-------------------- | :----------------------------------------------- | :---------------------------------------- |
@@ -83,8 +185,7 @@ Full scope, architecture decision records (ADRs), and step-by-step plan live in:
 - **No persistence:** Uploaded bytes and extracted text exist in RAM only.
 - **No content in logs:** JSON logs emit allowlisted operational metadata only (`timestamp`, `requestId`, `event`, `status`, `durationMs`, `byteLength`, `pageCount`, `errorCode`) — never filenames, extracted text, or raw parser errors.
 - **HTTP & UI hardening:** Hono `secureHeaders` (strict CSP without `unsafe-eval`, `nosniff`, `DENY`, `no-referrer`), `Cache-Control: no-store` on `POST /api/extract`, same-origin production serving, plain-text React rendering only, sanitized `.txt` download filenames, and `URL.revokeObjectURL()`.
-- **Synthetic test data only:** No real, personal, or confidential PDFs are stored in this repository (`*.pdf` is gitignored). All automated tests use deterministic fixtures generated in memory by `tests/fixtures/generate.ts`. In addition, the compiled worker runner was locally stress-tested (ephemerally in `/tmp`, not committed) against 1,180+ public edge-case PDFs from `pdf-association/safedocs`, `py-pdf/sample-files`, and `mozilla/pdf.js` with zero unhandled crashes and verified live V8 heap containment on pathological PDFs.
-- **Known scope boundaries:** OCR for image-only scans and 2D table/column layout reconstruction (e.g., Markdown tables for nested pricing schedules) are intentionally out of scope — table cells are extracted as plain text in reading order, preserving text fidelity without brittle layout heuristics.
+- **Synthetic test data & stress verification:** No real, personal, or confidential PDFs are stored in this repository (`*.pdf` is gitignored). All automated tests use deterministic fixtures generated in memory by `tests/fixtures/generate.ts`. In addition, the compiled worker runner was locally stress-tested (ephemerally in `/tmp`, not committed) against 1,180+ public edge-case PDFs from `pdf-association/safedocs`, `py-pdf/sample-files`, and `mozilla/pdf.js` with zero unhandled crashes and verified live V8 heap containment on pathological PDFs.
 
 ## Scripts
 
