@@ -4,15 +4,15 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ## Summary
 
-| ID | Topic | Decision |
-| :- | :--- | :--- |
-| ADR-01 | Architecture & Stack | Single-package TS full-stack: Hono API + React/Vite UI, plain CSS, native `fetch` (6 runtime deps) |
-| ADR-02 | PDF Extraction Engine | `unpdf@2.2.3` (MIT, bundles `pdfjs-dist@6.5.438`) |
-| ADR-03 | Worker Isolation & Limits | Node `worker_threads` with hard timeout, V8 `resourceLimits`, and `AbortSignal` |
-| ADR-04 | Scan & Blank Page Detection | Page-level `text` / `empty` / `scanned` + lazy `inspectPages()` + `partial_scan` |
-| ADR-05 | German Text Normalization | Unicode NFC + soft-hyphen strip; verbatim hard line-break hyphens |
-| ADR-06 | Privacy, HTTP & Validation | In-memory only, `%PDF-` magic bytes, allowlisted logs, `secureHeaders`, `no-store` |
-| ADR-07 | Synthetic Test Fixtures | `pdfkit@0.21.0` deterministic fixture generator |
+| ID     | Topic                                 | Decision                                                                                                   |
+| :----- | :------------------------------------ | :--------------------------------------------------------------------------------------------------------- |
+| ADR-01 | Architecture & Stack                  | Single-package TS full-stack: Hono API + React/Vite UI, plain CSS, native `fetch` (6 runtime deps)         |
+| ADR-02 | PDF Extraction Engine                 | `unpdf@2.2.3` (MIT, bundles `pdfjs-dist@6.5.438`)                                                          |
+| ADR-03 | Worker Isolation & Limits             | Node `worker_threads` with hard timeout, V8 `resourceLimits`, and `AbortSignal`                            |
+| ADR-04 | Scan & Blank Page Detection           | Page-level `text` / `empty` / `scanned` + lazy `inspectPages()` + `partial_scan`                           |
+| ADR-05 | German Text Normalization             | Unicode NFC + soft-hyphen strip; verbatim hard line-break hyphens                                          |
+| ADR-06 | Privacy, HTTP & Validation            | In-memory only, `%PDF-` magic bytes, allowlisted logs, `secureHeaders`, `no-store`                         |
+| ADR-07 | Synthetic Test Fixtures               | `pdfkit@0.21.0` deterministic fixture generator                                                            |
 | ADR-08 | CI, Docker & Deterministic Guardrails | Minimal GitHub Actions CI, single `Dockerfile` (`--read-only`), ESLint import guards, `.agents/hooks.json` |
 
 ---
@@ -21,10 +21,10 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 - **Decision:** Build a single-package TypeScript project with only 6 runtime dependencies (`unpdf`, `hono`, `@hono/node-server`, `zod`, `react`, `react-dom`): Hono Node.js API (`src/server` with dependency-injected `createApp(deps)`, `X-Request-Id` correlation, and graceful `SIGTERM`/`SIGINT` shutdown), pure extraction core (`src/core`), shared Zod contracts (`src/shared`), and a React + Vite frontend (`src/web`) using plain CSS design tokens, native `fetch` + `AbortController`, and an explicit discriminated-union state machine (`idle | loading | success | error`).
 - **Rejected Alternatives:**
-  - *Pure client-side SPA with `pdf.js`:* Strong privacy story (bytes stay in browser), but omits backend architecture, server-side boundary validation, resource/concurrency limits, and structured logging — weak signal for a Full Stack role, plus browser worker/CMap bundling complexity.
-  - *Multi-package pnpm monorepo (`apps/*`, `packages/*`):* Unnecessary tooling overhead for a ~15-file single-purpose project.
-  - *UI component libraries & Tailwind (ShadCN, Radix UI, Base UI, `lucide-react`):* The UI uses native semantic elements only (file input, dropzone, buttons, status banners, plain-text page cards) — no modals, comboboxes, popovers, or menus that justify a primitive library or Tailwind toolchain.
-  - *TanStack Query / `axios` / `react-router`:* There is exactly one uncached mutation (`POST /api/extract`) on a single screen; a small `fetch` + `AbortController` + Zod-validated hook is simpler, smaller, and easier to reason about.
+  - _Pure client-side SPA with `pdf.js`:_ Strong privacy story (bytes stay in browser), but omits backend architecture, server-side boundary validation, resource/concurrency limits, and structured logging — weak signal for a Full Stack role, plus browser worker/CMap bundling complexity.
+  - _Multi-package pnpm monorepo (`apps/*`, `packages/*`):_ Unnecessary tooling overhead for a ~15-file single-purpose project.
+  - _UI component libraries & Tailwind (ShadCN, Radix UI, Base UI, `lucide-react`):_ The UI uses native semantic elements only (file input, dropzone, buttons, status banners, plain-text page cards) — no modals, comboboxes, popovers, or menus that justify a primitive library or Tailwind toolchain.
+  - _TanStack Query / `axios` / `react-router`:_ There is exactly one uncached mutation (`POST /api/extract`) on a single screen; a small `fetch` + `AbortController` + Zod-validated hook is simpler, smaller, and easier to reason about.
 - **Rationale:** Demonstrates end-to-end full-stack engineering and strict scope discipline while keeping setup minimal (`pnpm install && pnpm dev`). Keeping `src/core` completely runtime-agnostic (`Uint8Array -> Result`) preserves the option to run extraction client-side later without rewriting core logic.
 - **Sources:**
   - Hono (`hono@4.13.23`, `@hono/node-server@2.1.11`, MIT) — npm registry
@@ -37,10 +37,10 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 - **Decision:** Pin `unpdf@2.2.3` (MIT) using its bundled serverless PDF.js build (`pdfjs-dist@6.5.438`). Use `getDocumentProxy(data, { isEvalSupported: false, maxImageSize: 16_777_216 })`, check `pdf.numPages` before extraction, call `extractText(pdf, { mergePages: false })`, lazily call `inspectPages(pdf)` only when low-text pages exist, and always release resources via `pdf.loadingTask.destroy()`.
 - **Rejected Alternatives:**
-  - *Direct `pdfjs-dist@6.5.438` (Apache-2.0):* Good alternative (and supports Node `>=22.13`), but requires manual worker configuration and custom operator-list walking to measure image coverage for scan detection.
-  - *`pdf-parse@2.4.5` (Apache-2.0):* Last modified 2025-10-29; hard-depends on outdated `pdfjs-dist@5.4.296` and native binary `@napi-rs/canvas@0.1.80`.
-  - *`pdf2json@4.1.1` (Apache-2.0):* Node-only PDF.js fork with historical CVE baggage (CVE-2020-19463..19475, CVE-2024-28699) and awkward URL-encoded JSON output.
-  - *`mupdf@1.28.6` (AGPL-3.0-or-later):* Copyleft license incompatible with typical commercial SaaS usage without a paid commercial license.
+  - _Direct `pdfjs-dist@6.5.438` (Apache-2.0):_ Good alternative (and supports Node `>=22.13`), but requires manual worker configuration and custom operator-list walking to measure image coverage for scan detection.
+  - _`pdf-parse@2.4.5` (Apache-2.0):_ Last modified 2025-10-29; hard-depends on outdated `pdfjs-dist@5.4.296` and native binary `@napi-rs/canvas@0.1.80`.
+  - _`pdf2json@4.1.1` (Apache-2.0):_ Node-only PDF.js fork with historical CVE baggage (CVE-2020-19463..19475, CVE-2024-28699) and awkward URL-encoded JSON output.
+  - _`mupdf@1.28.6` (AGPL-3.0-or-later):_ Copyleft license incompatible with typical commercial SaaS usage without a paid commercial license.
 - **Rationale:** `unpdf@2.2.3` (updated 2026-11-26) ships zero native dependencies, bundles `pdfjs-dist@6.5.438` with the viewer/scripting layer stripped (free of CVE-2024-4367 `<4.2.67` and CVE-2026-16633 `>=5.6.83 <6.2.108`), and provides `inspectPages()` out of the box for exact union image-coverage and invisible-OCR-text measurement. Trade-off: requires Node.js `>=24` (ESM-only), mitigated by `.nvmrc`, `package.json#engines`, and the optional `Dockerfile` (ADR-08).
 - **Sources:**
   - `unpdf@2.2.3` (`github.com/unjs/unpdf`: `package.json`, `README.md`, `src/utils.ts`, `src/text.ts`, `src/inspect.ts`)
@@ -58,8 +58,8 @@ All library versions, licenses, APIs, and security advisories below were verifie
   3. Immediate worker termination on client disconnect (`AbortSignal` from `req.raw.signal`),
   4. Explicit worker entry resolution that works cleanly in both TypeScript dev/test (`tsx`/Vitest) and compiled production JS (`dist/`).
 - **Rejected Alternatives:**
-  - *`Promise.race([extract(), sleep(timeout)])` on the main event loop:* Cannot interrupt CPU-bound synchronous parsing or isolate V8 OOMs; a pathological PDF stalls or crashes the HTTP server.
-  - *External job queue / separate microservice:* Out of scope and disproportionate for a lightweight synchronous upload tool.
+  - _`Promise.race([extract(), sleep(timeout)])` on the main event loop:_ Cannot interrupt CPU-bound synchronous parsing or isolate V8 OOMs; a pathological PDF stalls or crashes the HTTP server.
+  - _External job queue / separate microservice:_ Out of scope and disproportionate for a lightweight synchronous upload tool.
 - **Rationale:** `unpdf`'s serverless build runs in-process without a PDF.js worker thread, as explicitly noted in its "Process Untrusted PDFs" documentation. Wrapping `src/core/extract-pdf.ts` in a small `node:worker_threads` runner guarantees true preemption, memory containment, and event-loop responsiveness using Node stdlib only.
 - **Sources:**
   - `unpdf` README ("Process Untrusted PDFs" section, `github.com/unjs/unpdf`)
@@ -71,9 +71,9 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 - **Decision:** First extract normalized text per page (`extractText`). Only when at least one page has fewer than `MIN_TEXT_CHARS` (`20` non-whitespace characters) call `inspectPages(pdf)` to measure `imageCount` and `imageCoverage` (`0..1`), classifying each page as `'text'`, `'empty'`, or `'scanned'` and the document as `'text'`, `'partial_scan'`, `'scanned'`, or `'empty'`.
 - **Rejected Alternatives:**
-  - *Whole-document binary check (`totalText < threshold -> scanned`):* Misclassifies blank PDFs as scans and silently drops scanned signature/annex pages inside mostly digital contracts.
-  - *Calling `inspectPages()` unconditionally on every PDF:* Forces PDF.js operator-list evaluation and image decoding (JBIG2/OpenJPEG) even on purely digital text PDFs, increasing latency, memory usage, and parser attack surface.
-  - *Raw byte regex scan for `/Subtype /Image`:* Unreliable on compressed object streams and cannot measure page coverage or per-page attribution.
+  - _Whole-document binary check (`totalText < threshold -> scanned`):_ Misclassifies blank PDFs as scans and silently drops scanned signature/annex pages inside mostly digital contracts.
+  - _Calling `inspectPages()` unconditionally on every PDF:_ Forces PDF.js operator-list evaluation and image decoding (JBIG2/OpenJPEG) even on purely digital text PDFs, increasing latency, memory usage, and parser attack surface.
+  - _Raw byte regex scan for `/Subtype /Image`:_ Unreliable on compressed object streams and cannot measure page coverage or per-page attribution.
 - **Rationale:** Real business documents (especially contracts) frequently combine digital text pages with scanned signature pages or annexes. Lazy `inspectPages()` gives fast, low-surface extraction for born-digital PDFs while still accurately identifying scans, blank pages, and hybrid documents. Pages with an invisible OCR layer still yield extracted text (`>= MIN_TEXT_CHARS` or non-empty) and are returned rather than rejected.
 - **Sources:**
   - `unpdf` `src/inspect.ts` (`PageInspection`: `textLength`, `invisibleTextLength`, `imageCount`, `imageCoverage`)
@@ -84,8 +84,8 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 - **Decision:** Apply a pure, idempotent `normalizePageText()` pipeline: normalize line endings (`\r\n`/`\r` → `\n`), strip control characters and BOM (preserving `\t` and `\n`), normalize Unicode to **NFC** (`.normalize('NFC')`), remove soft hyphens (`\u00AD`), trim trailing whitespace per line, and collapse 3+ consecutive newlines to `\n\n`. Preserve hard hyphens (`-`) at line breaks verbatim.
 - **Rejected Alternatives:**
-  - *Global regex de-hyphenation (`-\n` → `""`):* Silently corrupts valid German compound words and suspended hyphens (`BGB-Vertrag`, `E-Mail`, `Vertrags-\nund Nutzungsbedingungen`).
-  - *No normalization at all:* Leaves decomposed NFD umlauts (`a` + `\u0308`) and soft hyphens in copied/downloaded text, breaking search and copy-paste reliability.
+  - _Global regex de-hyphenation (`-\n` → `""`):_ Silently corrupts valid German compound words and suspended hyphens (`BGB-Vertrag`, `E-Mail`, `Vertrags-\nund Nutzungsbedingungen`).
+  - _No normalization at all:_ Leaves decomposed NFD umlauts (`a` + `\u0308`) and soft hyphens in copied/downloaded text, breaking search and copy-paste reliability.
 - **Rationale:** In contract and document-verification workflows, text fidelity matters more than speculative word joining. NFC normalization + soft-hyphen removal guarantees clean German umlauts (`äöüÄÖÜß`) without risking semantic corruption of legal compound terms.
 - **Sources:**
   - Unicode Standard Annex #15 (Normalization Forms — NFC)
@@ -102,9 +102,9 @@ All library versions, licenses, APIs, and security advisories below were verifie
   - Emit structured single-line JSON logs containing only allowlisted metadata (`timestamp`, `requestId`, `event`, `status`, `durationMs`, `byteLength`, `pageCount`, `errorCode`).
   - Render extracted text in React strictly as plain text nodes (never `dangerouslySetInnerHTML`, never auto-link extracted URLs), sanitize `.txt` download filenames to `[a-zA-Z0-9._-]`, and call `URL.revokeObjectURL()`.
 - **Rejected Alternatives:**
-  - *`file-type` npm package:* Unnecessary dependency when only PDF is accepted.
-  - *Disk-based multipart middleware (`multer` diskStorage):* Violates the in-memory-only privacy constraint.
-  - *Logging filenames or `error.message`:* Filenames often contain PII (e.g., person or counterparty names) and parser messages can echo document fragments.
+  - _`file-type` npm package:_ Unnecessary dependency when only PDF is accepted.
+  - _Disk-based multipart middleware (`multer` diskStorage):_ Violates the in-memory-only privacy constraint.
+  - _Logging filenames or `error.message`:_ Filenames often contain PII (e.g., person or counterparty names) and parser messages can echo document fragments.
 - **Rationale:** Defense-in-depth across upload, parser, response headers, logging, and browser rendering with minimal code and zero extra third-party runtime dependencies.
 - **Sources:**
   - PDF 1.7 Specification (ISO 32000-1 §7.5.2, File Header)
@@ -116,8 +116,8 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 - **Decision:** Generate all test PDFs programmatically via `tests/fixtures/generate.ts` using `pdfkit@0.21.0` (MIT) and `@types/pdfkit@0.17.7` as dev dependencies.
 - **Rejected Alternatives:**
-  - *`pdf-lib@1.17.1`:* Unmaintained since 2022-05-12 and lacks native PDF password encryption (`userPassword`) without third-party forks.
-  - *Committed static binary PDFs:* Harder to audit, bloat Git history, and risk accidental inclusion of metadata or real document fragments.
+  - _`pdf-lib@1.17.1`:_ Unmaintained since 2022-05-12 and lacks native PDF password encryption (`userPassword`) without third-party forks.
+  - _Committed static binary PDFs:_ Harder to audit, bloat Git history, and risk accidental inclusion of metadata or real document fragments.
 - **Rationale:** `pdfkit@0.21.0` (updated 2026-11-20) natively generates text PDFs, multi-page PDFs, German characters, blank pages, embedded-PNG scan-only/hybrid PDFs, invisible-OCR-layer PDFs, and AES-256 password-protected PDFs deterministically in memory — guaranteeing 100% synthetic, PII-free test coverage.
 - **Sources:**
   - `pdfkit@0.21.0` (npm registry, `pdfkit.org` encryption & image docs)
@@ -131,9 +131,9 @@ All library versions, licenses, APIs, and security advisories below were verifie
   - Add a minimal multi-stage `Dockerfile` (`node:24-alpine`, non-root `USER node`) + `.dockerignore`, verified with `docker build` and `docker run --rm --read-only -p 3000:3000`.
   - Enforce layer boundaries via built-in ESLint `no-restricted-imports` (zero extra tooling) and add lightweight Antigravity lifecycle hooks (`.agents/hooks.json`) blocking unsafe shell bypasses (`--no-verify`, force-push, `.env`/key access) and running `pnpm check` before ending a code-changing turn.
 - **Rejected Alternatives:**
-  - *No CI:* Leaves verification purely local ("works on my machine").
-  - *Heavy CI / governance suites (`dependency-cruiser`, `jscpd`, Trivy/SBOM/Semgrep/Zizmor/k6):* Disproportionate maintenance overhead for a small single-purpose coding assignment.
-  - *`docker-compose.yml`:* There is only one stateless Node process and zero backing services (no DB, cache, or queue); Compose adds ceremony without value.
+  - _No CI:_ Leaves verification purely local ("works on my machine").
+  - _Heavy CI / governance suites (`dependency-cruiser`, `jscpd`, Trivy/SBOM/Semgrep/Zizmor/k6):_ Disproportionate maintenance overhead for a small single-purpose coding assignment.
+  - _`docker-compose.yml`:_ There is only one stateless Node process and zero backing services (no DB, cache, or queue); Compose adds ceremony without value.
 - **Rationale:** Clean GitHub CI proves reproducibility on a fresh Linux runner, a single non-root `Dockerfile` removes the Node `>=24` / `pnpm` onboarding barrier for reviewers while proving the in-memory invariant via `--read-only`, and ESLint import guards + `.agents/hooks.json` enforce architectural and safety rules deterministically rather than relying on prose alone.
 - **Sources:**
   - GitHub Actions security hardening guidelines (SHA pinning, minimal `GITHUB_TOKEN` permissions)

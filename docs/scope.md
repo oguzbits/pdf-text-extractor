@@ -7,10 +7,11 @@
 > **SO THAT** I don't have to copy it by myself
 >
 > **Acceptance criteria:**
+>
 > - a small web interface allowing to upload a PDF file
 > - an output containing the text content of the PDF
 >
-> *"Please don't upload any personal or confidential data as part of the project."*
+> _"Please don't upload any personal or confidential data as part of the project."_
 
 ## In Scope
 
@@ -60,23 +61,23 @@
 
 ## Acceptance Criteria & Test Matrix
 
-| # | Case | Synthetic Fixture / Input | Expected Behavior |
-| :- | :--- | :--- | :--- |
-| 1 | Normal single-page PDF | `normal-single-page.pdf` | HTTP `200`, `documentStatus: 'text'`, `totalPages: 1`, exact text returned; copy & `.txt` download work |
-| 2 | Multi-page PDF | `multi-page.pdf` (3 pages) | HTTP `200`, 3 ordered page entries; UI renders per-page sections and downloads combined `.txt` with page markers |
-| 3 | German text PDF | `german-contract.pdf` (`äöüÄÖÜß`, `§`, `€`, NFD accents, `\u00AD`, `BGB-Vertrag`) | HTTP `200`, NFC-normalized umlauts/symbols intact, soft hyphens removed, compound hyphens preserved |
-| 4 | Empty / blank PDF | `empty-blank.pdf` (1 blank page, no text, no images) | HTTP `200`, `documentStatus: 'empty'`, `pages[0].status: 'empty'`; UI reports blank PDF (not misclassified as a scan) |
-| 5 | Scanned PDF (image-only) | `scanned-image-only.pdf` (full-page raster image, 0 text) | HTTP `200`, `documentStatus: 'scanned'`, `scannedPages: [1]`; UI explains no text layer & OCR out of scope |
-| 6 | Hybrid PDF (text + scan page) | `hybrid-text-and-scan.pdf` (page 1 text, page 2 image-only) | HTTP `200`, `documentStatus: 'partial_scan'`, `scannedPages: [2]`; page 1 text returned + warning banner for page 2 |
-| 7 | OCR'd scan (invisible text layer) | `ocr-invisible-layer.pdf` (image + invisible text rendering mode 3) | HTTP `200`, `documentStatus: 'text'`, text extracted rather than rejected as unextractable scan |
-| 8 | Password-protected PDF | `password-protected.pdf` (`userPassword`, AES-256) | HTTP `422`, `code: 'PASSWORD_PROTECTED'`; clear UI error, no stack trace |
-| 9 | Corrupted / malformed PDF | `corrupted.pdf` (`%PDF-1.7\n` + invalid bytes) | HTTP `422`, `code: 'CORRUPTED_PDF'`; server remains healthy |
-| 10 | Non-PDF / spoofed extension | `fake.pdf` (PNG or plain text bytes) and `notes.txt` | HTTP `415`, `code: 'UNSUPPORTED_FILE'`; rejected before parser runs |
-| 11 | Generic MIME with valid PDF | `normal-single-page.pdf` uploaded as `application/octet-stream` | HTTP `200`; accepted because `.pdf` extension and `%PDF-` signature agree |
-| 12 | 0-byte upload & missing field | Empty `0`-byte `.pdf` upload; request missing `file` field | HTTP `400`, `code: 'EMPTY_FILE'` / `code: 'INVALID_REQUEST'` |
-| 13 | Oversized file | In-memory buffer exceeding configured byte limit | HTTP `413`, `code: 'FILE_TOO_LARGE'`; rejected before parser runs |
-| 14 | Too many pages | Multi-page PDF exceeding configured page limit | HTTP `422`, `code: 'TOO_MANY_PAGES'`; aborted right after `pdf.numPages` check |
-| 15 | Output character limit | Text exceeding configured `MAX_EXTRACTED_CHARS` override | HTTP `422`, `code: 'CONTENT_TOO_LARGE'`; stopped early without unbounded allocation |
-| 16 | Extraction timeout | Slow/stalled worker probe with short test timeout | HTTP `408`, `code: 'EXTRACTION_TIMEOUT'`; worker terminated cleanly |
-| 17 | Concurrency limit | Concurrent in-flight requests exceeding `MAX_CONCURRENT_EXTRACTIONS` | Excess request gets HTTP `429`, `code: 'TOO_MANY_REQUESTS'`; slot released after completion |
-| 18 | Privacy & security headers | Logger spy + response header check across success/error cases | Zero log entries contain filenames or document text; `Cache-Control: no-store` and CSP headers present |
+| #   | Case                              | Synthetic Fixture / Input                                                         | Expected Behavior                                                                                                     |
+| :-- | :-------------------------------- | :-------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------- |
+| 1   | Normal single-page PDF            | `normal-single-page.pdf`                                                          | HTTP `200`, `documentStatus: 'text'`, `totalPages: 1`, exact text returned; copy & `.txt` download work               |
+| 2   | Multi-page PDF                    | `multi-page.pdf` (3 pages)                                                        | HTTP `200`, 3 ordered page entries; UI renders per-page sections and downloads combined `.txt` with page markers      |
+| 3   | German text PDF                   | `german-contract.pdf` (`äöüÄÖÜß`, `§`, `€`, NFD accents, `\u00AD`, `BGB-Vertrag`) | HTTP `200`, NFC-normalized umlauts/symbols intact, soft hyphens removed, compound hyphens preserved                   |
+| 4   | Empty / blank PDF                 | `empty-blank.pdf` (1 blank page, no text, no images)                              | HTTP `200`, `documentStatus: 'empty'`, `pages[0].status: 'empty'`; UI reports blank PDF (not misclassified as a scan) |
+| 5   | Scanned PDF (image-only)          | `scanned-image-only.pdf` (full-page raster image, 0 text)                         | HTTP `200`, `documentStatus: 'scanned'`, `scannedPages: [1]`; UI explains no text layer & OCR out of scope            |
+| 6   | Hybrid PDF (text + scan page)     | `hybrid-text-and-scan.pdf` (page 1 text, page 2 image-only)                       | HTTP `200`, `documentStatus: 'partial_scan'`, `scannedPages: [2]`; page 1 text returned + warning banner for page 2   |
+| 7   | OCR'd scan (invisible text layer) | `ocr-invisible-layer.pdf` (image + invisible text rendering mode 3)               | HTTP `200`, `documentStatus: 'text'`, text extracted rather than rejected as unextractable scan                       |
+| 8   | Password-protected PDF            | `password-protected.pdf` (`userPassword`, AES-256)                                | HTTP `422`, `code: 'PASSWORD_PROTECTED'`; clear UI error, no stack trace                                              |
+| 9   | Corrupted / malformed PDF         | `corrupted.pdf` (`%PDF-1.7\n` + invalid bytes)                                    | HTTP `422`, `code: 'CORRUPTED_PDF'`; server remains healthy                                                           |
+| 10  | Non-PDF / spoofed extension       | `fake.pdf` (PNG or plain text bytes) and `notes.txt`                              | HTTP `415`, `code: 'UNSUPPORTED_FILE'`; rejected before parser runs                                                   |
+| 11  | Generic MIME with valid PDF       | `normal-single-page.pdf` uploaded as `application/octet-stream`                   | HTTP `200`; accepted because `.pdf` extension and `%PDF-` signature agree                                             |
+| 12  | 0-byte upload & missing field     | Empty `0`-byte `.pdf` upload; request missing `file` field                        | HTTP `400`, `code: 'EMPTY_FILE'` / `code: 'INVALID_REQUEST'`                                                          |
+| 13  | Oversized file                    | In-memory buffer exceeding configured byte limit                                  | HTTP `413`, `code: 'FILE_TOO_LARGE'`; rejected before parser runs                                                     |
+| 14  | Too many pages                    | Multi-page PDF exceeding configured page limit                                    | HTTP `422`, `code: 'TOO_MANY_PAGES'`; aborted right after `pdf.numPages` check                                        |
+| 15  | Output character limit            | Text exceeding configured `MAX_EXTRACTED_CHARS` override                          | HTTP `422`, `code: 'CONTENT_TOO_LARGE'`; stopped early without unbounded allocation                                   |
+| 16  | Extraction timeout                | Slow/stalled worker probe with short test timeout                                 | HTTP `408`, `code: 'EXTRACTION_TIMEOUT'`; worker terminated cleanly                                                   |
+| 17  | Concurrency limit                 | Concurrent in-flight requests exceeding `MAX_CONCURRENT_EXTRACTIONS`              | Excess request gets HTTP `429`, `code: 'TOO_MANY_REQUESTS'`; slot released after completion                           |
+| 18  | Privacy & security headers        | Logger spy + response header check across success/error cases                     | Zero log entries contain filenames or document text; `Cache-Control: no-store` and CSP headers present                |
