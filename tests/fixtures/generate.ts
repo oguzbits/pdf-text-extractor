@@ -204,6 +204,59 @@ export function createAnnotatedFormPdf(): Promise<Uint8Array> {
   });
 }
 
+/**
+ * Minimal hand-crafted ASCII PDF with a page lacking /Contents entirely
+ * (mirroring SafeDocs PDF-NoPageContents.pdf without committing third-party binaries).
+ */
+export function createNoPageContentsPdf(): Uint8Array {
+  const body = [
+    '%PDF-1.4',
+    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >> endobj',
+    'xref',
+    '0 4',
+    '0000000000 65535 f ',
+    '0000000009 00000 n ',
+    '0000000058 00000 n ',
+    '0000000115 00000 n ',
+    'trailer << /Size 4 /Root 1 0 R >>',
+    'startxref',
+    '185',
+    '%%EOF',
+  ].join('\n');
+  return new TextEncoder().encode(body);
+}
+
+/**
+ * Minimal hand-crafted ASCII PDF containing one visible FreeText annotation
+ * and one Hidden/NoView FreeText annotation (F=2 and F=32).
+ */
+export function createVisibleAndHiddenAnnotationsPdf(): Uint8Array {
+  const objects = [
+    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [4 0 R 5 0 R 6 0 R] >> endobj',
+    '4 0 obj << /Type /Annot /Subtype /FreeText /Rect [50 700 300 720] /F 4 /Contents (Visible FreeText Entry) >> endobj',
+    '5 0 obj << /Type /Annot /Subtype /FreeText /Rect [50 660 300 680] /F 2 /Contents (Hidden Annotation Secret) >> endobj',
+    '6 0 obj << /Type /Annot /Subtype /FreeText /Rect [50 620 300 640] /F 32 /Contents (NoView Annotation Secret) >> endobj',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(pdf.length);
+    pdf += `${obj}\n`;
+  }
+  const xrefOffset = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += '0000000000 65535 f \n';
+  for (let i = 1; i < offsets.length; i += 1) {
+    pdf += `${String(offsets[i] ?? 0).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return new TextEncoder().encode(pdf);
+}
+
 export function createCorruptedPdf(): Uint8Array {
   return new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<< /Broken [unclosed stream\n%%EOF-bad');
 }

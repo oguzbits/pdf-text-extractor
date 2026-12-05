@@ -5,6 +5,7 @@ import { LIMITS } from '../shared/limits.js';
 import { assemblePageText, type PositionedTextItem } from './assemble-page-text.js';
 import { classifyDocument, classifyPage, type PageInspectionMetrics } from './classify-page.js';
 import { PdfExtractionError } from './errors.js';
+import { assembleAnnotationsText } from './extract-annotations.js';
 import { countNonWhitespaceChars, normalizePageText } from './normalize-text.js';
 
 export interface ExtractPdfOptions {
@@ -73,77 +74,6 @@ function extractPositionedItems(items: PdfTextContent['items']): PositionedTextI
     });
   }
   return positioned;
-}
-
-interface AnnotationTextItem {
-  readonly text: string;
-  readonly x: number;
-  readonly y: number;
-}
-
-function extractWidgetText(raw: object): string {
-  const fieldType = 'fieldType' in raw ? raw.fieldType : undefined;
-  if (fieldType !== 'Tx' && fieldType !== 'Ch') {
-    return '';
-  }
-  const value = 'fieldValue' in raw ? raw.fieldValue : undefined;
-  if (typeof value === 'string') {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    return value.filter((v): v is string => typeof v === 'string').join(', ');
-  }
-  return '';
-}
-
-function extractFreeText(raw: object): string {
-  const contentsObj = 'contentsObj' in raw ? raw.contentsObj : undefined;
-  if (typeof contentsObj !== 'object' || contentsObj === null) {
-    return '';
-  }
-  const str = 'str' in contentsObj ? contentsObj.str : undefined;
-  return typeof str === 'string' ? str : '';
-}
-
-function readAnnotationCoords(raw: object): { x: number; y: number } {
-  const rect = 'rect' in raw && Array.isArray(raw.rect) ? raw.rect : [];
-  return {
-    x: typeof rect[0] === 'number' ? rect[0] : 0,
-    y: typeof rect[3] === 'number' ? rect[3] : 0,
-  };
-}
-
-function readAnnotationText(raw: unknown): AnnotationTextItem | null {
-  if (typeof raw !== 'object' || raw === null) {
-    return null;
-  }
-  const subtype = 'subtype' in raw ? raw.subtype : undefined;
-  let text = '';
-  if (subtype === 'FreeText') {
-    text = extractFreeText(raw);
-  } else if (subtype === 'Widget') {
-    text = extractWidgetText(raw);
-  }
-
-  const normalized = normalizePageText(text);
-  if (normalized.length === 0) {
-    return null;
-  }
-
-  const { x, y } = readAnnotationCoords(raw);
-  return { text: normalized, x, y };
-}
-
-function assembleAnnotationsText(annotations: readonly unknown[]): string {
-  const extracted: AnnotationTextItem[] = [];
-  for (const annotation of annotations) {
-    const item = readAnnotationText(annotation);
-    if (item !== null) {
-      extracted.push(item);
-    }
-  }
-  extracted.sort((a, b) => (Math.abs(b.y - a.y) > 2 ? b.y - a.y : a.x - b.x));
-  return extracted.map((item) => item.text).join('\n');
 }
 
 async function readSinglePageText(pdf: PdfProxy, pageNumber: number): Promise<string> {

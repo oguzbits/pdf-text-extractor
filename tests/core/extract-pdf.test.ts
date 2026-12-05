@@ -15,10 +15,12 @@ import {
   createGermanContractPdf,
   createHybridTextAndScanPdf,
   createMultiPagePdf,
+  createNoPageContentsPdf,
   createNormalSinglePagePdf,
   createOcrInvisibleLayerPdf,
   createPasswordProtectedPdf,
   createScannedImageOnlyPdf,
+  createVisibleAndHiddenAnnotationsPdf,
 } from '../fixtures/generate.js';
 
 async function expectExtractionCode(
@@ -126,6 +128,25 @@ describe('extractPdfText', () => {
     expect(text).toContain('Contract Intake Form');
     expect(text).toContain('Example GmbH');
     expect(text).toContain('REF-2026-042');
+  });
+
+  it('extracts visible FreeText annotations while excluding Hidden and NoView annotations', async () => {
+    const bytes = createVisibleAndHiddenAnnotationsPdf();
+    const result = ExtractResponseSchema.parse(await extractPdfText(bytes));
+    const text = result.pages[0]?.text ?? '';
+
+    expect(text).toContain('Visible FreeText Entry');
+    expect(text).not.toContain('Hidden Annotation Secret');
+    expect(text).not.toContain('NoView Annotation Secret');
+  });
+
+  it('handles pages with no /Contents stream cleanly as empty', async () => {
+    const bytes = createNoPageContentsPdf();
+    const result = ExtractResponseSchema.parse(await extractPdfText(bytes));
+
+    expect(result.documentStatus).toBe(DOCUMENT_STATUS.EMPTY);
+    expect(result.pages[0]?.status).toBe(PAGE_STATUS.EMPTY);
+    expect(result.pages[0]?.text).toBe('');
   });
 
   it('rejects password-protected PDFs with PASSWORD_PROTECTED', async () => {
