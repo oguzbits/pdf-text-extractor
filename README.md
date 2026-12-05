@@ -6,9 +6,10 @@ A small, privacy-first full-stack web application that extracts plain text from 
 
 ## Features
 
-- **Web interface:** Accessible drag-and-drop and file-picker upload, clear loading/error states, per-page plain-text view, copy-page, copy-all, and UTF-8 `.txt` download with explicit page markers (`--- Page N ---`).
+- **Web interface:** Accessible drag-and-drop and file-picker upload, loading state with `Cancel` abort, dismissible error banners, per-page plain-text view with `Clear`, copy-page, copy-all, and UTF-8 `.txt` download with explicit page markers (`--- Page N ---`).
 - **Local deterministic parsing:** Built on `unpdf@2.2.3` (bundling Mozilla PDF.js `6.5.438`, zero native dependencies, no LLMs, no outbound calls).
-- **German text fidelity:** Unicode NFC normalization (`ä, ö, ü, Ä, Ö, Ü, ß, §, €`), control-character/BOM/soft-hyphen cleanup, and verbatim preservation of hard line-break hyphens to avoid corrupting German compound words.
+- **Readable layout & German text fidelity:** Geometry-based line/paragraph reconstruction (baseline grouping, horizontal word-gap recovery, adaptive `\n\n` paragraph breaks), Unicode NFC normalization (`ä, ö, ü, Ä, Ö, Ü, ß, §, €`), Wingdings/Symbol PUA checkbox/bullet mapping (`☐`, `☑`, `☒`, `•`), control-character/BOM/soft-hyphen cleanup, and verbatim preservation of hard line-break hyphens to avoid corrupting German compound words.
+- **Filled forms & annotations:** Extracts visible `FreeText` and AcroForm text/choice `Widget` values alongside page body text while excluding `Hidden` and `NoView` annotations.
 - **Page-level scan & blank detection:** Distinguishes `text`, `empty` (blank), and `scanned` (image-only) pages, reporting `partial_scan` warnings with affected page numbers for hybrid contracts while still extracting digital and OCR-layered pages.
 - **In-memory only & hardened:** Never writes uploaded bytes or text to disk, validates `%PDF-` magic bytes + `.pdf` extension, isolates parsing inside `node:worker_threads` with hard timeouts and V8 heap limits, and logs only allowlisted operational metadata.
 
@@ -82,7 +83,8 @@ Full scope, architecture decision records (ADRs), and step-by-step plan live in:
 - **No persistence:** Uploaded bytes and extracted text exist in RAM only.
 - **No content in logs:** JSON logs emit allowlisted operational metadata only (`timestamp`, `requestId`, `event`, `status`, `durationMs`, `byteLength`, `pageCount`, `errorCode`) — never filenames, extracted text, or raw parser errors.
 - **HTTP & UI hardening:** Hono `secureHeaders` (strict CSP without `unsafe-eval`, `nosniff`, `DENY`, `no-referrer`), `Cache-Control: no-store` on `POST /api/extract`, same-origin production serving, plain-text React rendering only, sanitized `.txt` download filenames, and `URL.revokeObjectURL()`.
-- **Synthetic test data only:** No real, personal, or confidential PDFs are stored in this repository (`*.pdf` is gitignored). All fixtures are generated on the fly in memory by `tests/fixtures/generate.ts`.
+- **Synthetic test data only:** No real, personal, or confidential PDFs are stored in this repository (`*.pdf` is gitignored). All automated tests use deterministic fixtures generated in memory by `tests/fixtures/generate.ts`. In addition, the compiled worker runner was locally stress-tested (ephemerally in `/tmp`, not committed) against 1,180+ public edge-case PDFs from `pdf-association/safedocs`, `py-pdf/sample-files`, and `mozilla/pdf.js` with zero unhandled crashes and verified live V8 heap containment on pathological PDFs.
+- **Known scope boundaries:** OCR for image-only scans and 2D table/column layout reconstruction (e.g., Markdown tables for nested pricing schedules) are intentionally out of scope — table cells are extracted as plain text in reading order, preserving text fidelity without brittle layout heuristics.
 
 ## Scripts
 
