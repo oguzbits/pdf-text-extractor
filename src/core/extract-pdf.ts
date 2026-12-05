@@ -2,6 +2,7 @@ import { getDocumentProxy, inspectPages } from 'unpdf';
 
 import { ERROR_CODE, type ExtractedPage, type ExtractResponse } from '../shared/contract.js';
 import { LIMITS } from '../shared/limits.js';
+import { assemblePageText, type PositionedTextItem } from './assemble-page-text.js';
 import { classifyDocument, classifyPage, type PageInspectionMetrics } from './classify-page.js';
 import { PdfExtractionError } from './errors.js';
 import { countNonWhitespaceChars, normalizePageText } from './normalize-text.js';
@@ -47,17 +48,39 @@ async function openPdfDocument(bytes: Uint8Array, maxImagePixels: number): Promi
   }
 }
 
+type PdfTextContent = Awaited<
+  ReturnType<Awaited<ReturnType<PdfProxy['getPage']>>['getTextContent']>
+>;
+
+function extractPositionedItems(items: PdfTextContent['items']): PositionedTextItem[] {
+  const positioned: PositionedTextItem[] = [];
+  for (const item of items) {
+    if (!('str' in item)) {
+      continue;
+    }
+    const transform = item.transform as number[]; // SAFETY: PDF.js TextItem.transform is a 6-element numeric matrix [a, b, c, d, x, y].
+    const c = transform[2] ?? 0;
+    const d = transform[3] ?? 0;
+    const x = transform[4] ?? 0;
+    const y = transform[5] ?? 0;
+    const fontSize = Math.hypot(c, d) || item.height || LIMITS.DEFAULT_FONT_SIZE_PT;
+    positioned.push({
+      str: item.str,
+      x,
+      y,
+      width: item.width,
+      fontSize,
+    });
+  }
+  return positioned;
+}
+
 async function readSinglePageText(pdf: PdfProxy, pageNumber: number): Promise<string> {
   const page = await pdf.getPage(pageNumber);
   try {
     const content = await page.getTextContent();
-    let raw = '';
-    for (const item of content.items) {
-      if ('str' in item) {
-        raw += item.str + (item.hasEOL ? '\n' : '');
-      }
-    }
-    return normalizePageText(raw);
+    const positioned = extractPositionedItems(content.items);
+    return normalizePageText(assemblePageText(positioned));
   } finally {
     page.cleanup();
   }

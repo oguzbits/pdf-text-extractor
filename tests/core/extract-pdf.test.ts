@@ -63,12 +63,12 @@ describe('extractPdfText', () => {
     expect(result.pages[2]?.text).toContain('Page 3 Header');
   });
 
-  it('preserves German umlauts, eszett, section/euro symbols, and compound hyphens while removing soft hyphens', async () => {
+  it('preserves German umlauts, eszett, section/euro symbols, paragraph breaks, and compound hyphens', async () => {
     const bytes = await createGermanContractPdf();
     const result = ExtractResponseSchema.parse(await extractPdfText(bytes));
     const text = result.pages[0]?.text ?? '';
 
-    expect(text).toContain('Muster-Rahmenvertrag (§ 1 Geltungsbereich)');
+    expect(text).toContain('Muster-Rahmenvertrag (§ 1 Geltungsbereich)\n\nÜbersicht für größere');
     expect(text).toContain('Übersicht für größere Prüfungen: Änderungen an BGB-Verträgen');
     expect(text).toContain('1.250,00 €');
     expect(text).toContain('gemäß § 14 UStG');

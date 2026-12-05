@@ -80,9 +80,9 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ---
 
-## ADR-05: German Text Normalization & Hyphenation Policy
+## ADR-05: Line/Paragraph Reconstruction & German Text Normalization
 
-- **Decision:** Apply a pure, idempotent `normalizePageText()` pipeline: normalize line endings (`\r\n`/`\r` → `\n`), strip control characters and BOM (preserving `\t` and `\n`), normalize Unicode to **NFC** (`.normalize('NFC')`), remove soft hyphens (`\u00AD`), trim trailing whitespace per line, and collapse 3+ consecutive newlines to `\n\n`. Preserve hard hyphens (`-`) at line breaks verbatim.
+- **Decision:** Reconstruct lines and paragraphs deterministically from PDF.js `TextItem` geometry (`assemblePageText`: baseline Y grouping tolerant of superscripts, horizontal X-gap word-space recovery, and adaptive `\n\n` paragraph breaks using the page's median line spacing with a `1.6x` font-size floor). Then apply a pure, idempotent `normalizePageText()` pipeline: normalize line endings (`\r\n`/`\r` → `\n`), strip control characters and BOM (preserving `\t` and `\n`), normalize Unicode to **NFC** (`.normalize('NFC')`), remove soft hyphens (`\u00AD`), trim trailing whitespace per line, and collapse 3+ consecutive newlines to `\n\n`. Preserve hard line breaks and hard hyphens (`-`) verbatim.
 - **Rejected Alternatives:**
   - _Global regex de-hyphenation (`-\n` → `""`):_ Silently corrupts valid German compound words and suspended hyphens (`BGB-Vertrag`, `E-Mail`, `Vertrags-\nund Nutzungsbedingungen`).
   - _No normalization at all:_ Leaves decomposed NFD umlauts (`a` + `\u0308`) and soft hyphens in copied/downloaded text, breaking search and copy-paste reliability.
