@@ -48,7 +48,7 @@ function SummaryActions(props: SummaryActionsProps) {
         Download .txt
       </button>
       <button type="button" className="btn btn--ghost" onClick={props.onReset}>
-        New file
+        Clear
       </button>
     </div>
   );

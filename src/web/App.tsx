@@ -24,11 +24,17 @@ export function App() {
 
         {state.phase === 'loading' ? (
           <div className="status-card" role="status" aria-live="polite">
-            <span className="spinner" aria-hidden="true" />
-            <span>
-              Extracting text from <strong>{state.filename}</strong> ({formatBytes(state.fileSize)}
-              )&hellip;
-            </span>
+            <div className="status-card__info">
+              <span className="spinner" aria-hidden="true" />
+              <span>
+                Extracting text from <strong>{state.filename}</strong> (
+                {formatBytes(state.fileSize)}
+                )&hellip;
+              </span>
+            </div>
+            <button type="button" className="btn btn--ghost" onClick={reset}>
+              Cancel
+            </button>
           </div>
         ) : null}
 
@@ -37,6 +43,7 @@ export function App() {
             filename={state.filename}
             code={state.code}
             message={state.message}
+            onReset={reset}
             {...(state.requestId !== undefined ? { requestId: state.requestId } : {})}
           />
         ) : null}

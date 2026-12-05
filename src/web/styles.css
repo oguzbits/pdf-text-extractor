@@ -190,6 +190,8 @@ body {
 
 .status-card {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
   gap: 0.75rem;
   padding: 1rem 1.25rem;
@@ -197,6 +199,12 @@ body {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   font-size: 0.95rem;
+}
+
+.status-card__info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .spinner {
@@ -238,6 +246,18 @@ body {
   background: var(--error-bg);
   border-color: var(--error-border);
   color: var(--error-text);
+}
+
+.banner--with-action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.banner__content {
+  flex: 1 1 240px;
 }
 
 .banner--neutral {

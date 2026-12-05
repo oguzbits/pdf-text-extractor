@@ -43,22 +43,28 @@ interface ErrorBannerProps {
   readonly message: string;
   readonly code: string;
   readonly requestId?: string;
+  readonly onReset: () => void;
 }
 
-export function ErrorBanner({ filename, message, code, requestId }: ErrorBannerProps) {
+export function ErrorBanner({ filename, message, code, requestId, onReset }: ErrorBannerProps) {
   return (
-    <div className="banner banner--error" role="alert">
-      <div className="banner__heading">Could not extract text from &ldquo;{filename}&rdquo;</div>
-      <p className="banner__body">{message}</p>
-      <p className="banner__meta">
-        Code: <code>{code}</code>
-        {requestId !== undefined ? (
-          <>
-            {' '}
-            &middot; Request ID: <code>{requestId}</code>
-          </>
-        ) : null}
-      </p>
+    <div className="banner banner--error banner--with-action" role="alert">
+      <div className="banner__content">
+        <div className="banner__heading">Could not extract text from &ldquo;{filename}&rdquo;</div>
+        <p className="banner__body">{message}</p>
+        <p className="banner__meta">
+          Code: <code>{code}</code>
+          {requestId !== undefined ? (
+            <>
+              {' '}
+              &middot; Request ID: <code>{requestId}</code>
+            </>
+          ) : null}
+        </p>
+      </div>
+      <button type="button" className="btn btn--ghost" onClick={onReset}>
+        Clear
+      </button>
     </div>
   );
 }
