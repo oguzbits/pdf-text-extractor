@@ -9,6 +9,7 @@ import {
   PAGE_STATUS,
 } from '../../src/shared/contract.js';
 import {
+  createAnnotatedFormPdf,
   createCorruptedPdf,
   createEmptyBlankPdf,
   createGermanContractPdf,
@@ -115,6 +116,16 @@ describe('extractPdfText', () => {
     expect(result.documentStatus).toBe(DOCUMENT_STATUS.TEXT);
     expect(result.scannedPages).toEqual([]);
     expect(result.pages[0]?.text).toContain('Invisible OCR layer text');
+  });
+
+  it('extracts filled AcroForm widget values alongside page body text', async () => {
+    const bytes = await createAnnotatedFormPdf();
+    const result = ExtractResponseSchema.parse(await extractPdfText(bytes));
+    const text = result.pages[0]?.text ?? '';
+
+    expect(text).toContain('Contract Intake Form');
+    expect(text).toContain('Example GmbH');
+    expect(text).toContain('REF-2026-042');
   });
 
   it('rejects password-protected PDFs with PASSWORD_PROTECTED', async () => {

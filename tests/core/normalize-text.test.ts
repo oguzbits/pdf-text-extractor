@@ -26,6 +26,14 @@ describe('normalizePageText', () => {
     expect(normalizePageText(raw)).toBe('Line 1\n\nLine 2');
   });
 
+  it('maps Wingdings/Symbol PUA checkboxes and bullets to standard Unicode idempotently', () => {
+    const raw = '\uF06F Unchecked \uF0FE Checked \uF0FD Crossed \uF0B7 Bullet \uF0FC Ok \uF0FB No';
+    const expected = '☐ Unchecked ☑ Checked ☒ Crossed • Bullet ✓ Ok ✗ No';
+    const once = normalizePageText(raw);
+    expect(once).toBe(expected);
+    expect(normalizePageText(once)).toBe(expected);
+  });
+
   it('is strictly idempotent', () => {
     const sample = '\uFEFF  A\u0308nderungs\u00ADvertrag  \r\n\r\n\r\n§ 2 BGB-Vertrag \t \n';
     const once = normalizePageText(sample);

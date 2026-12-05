@@ -195,6 +195,15 @@ export function createPasswordProtectedPdf(password = 'test-pass-2026'): Promise
   );
 }
 
+export function createAnnotatedFormPdf(): Promise<Uint8Array> {
+  return renderPdf((doc) => {
+    doc.font('Helvetica').fontSize(12).text('Contract Intake Form');
+    doc.initForm();
+    doc.formText('partyName', 50, 120, 240, 20, { value: 'Example GmbH' });
+    doc.formText('contractRef', 50, 150, 240, 20, { value: 'REF-2026-042' });
+  });
+}
+
 export function createCorruptedPdf(): Uint8Array {
   return new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<< /Broken [unclosed stream\n%%EOF-bad');
 }
