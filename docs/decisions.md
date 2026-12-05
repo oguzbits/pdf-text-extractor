@@ -35,7 +35,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ## ADR-02: PDF Extraction Library — `unpdf@2.2.3`
 
-- **Decision:** Pin `unpdf@2.2.3` (MIT) using its bundled serverless PDF.js build (`pdfjs-dist@6.5.438`). Use `getDocumentProxy(data, { isEvalSupported: false, maxImageSize: 16_777_216 })`, check `pdf.numPages` before extraction, call `extractText(pdf, { mergePages: false })`, lazily call `inspectPages(pdf)` only when low-text pages exist, and always release resources via `pdf.loadingTask.destroy()`.
+- **Decision:** Pin `unpdf@2.2.3` (MIT) using its bundled serverless PDF.js build (`pdfjs-dist@6.5.438`). Use `getDocumentProxy(data, { maxImageSize: 16_777_216, useWorkerFetch: false, enableXfa: false, disableFontFace: true, verbosity: 0 })` (PDF.js v6 removed `eval()` / `isEvalSupported` altogether), check `pdf.numPages` before extraction, extract and normalize page-by-page while enforcing `MAX_EXTRACTED_CHARS`, lazily call `inspectPages(pdf)` only when low-text pages exist, and always release resources via `pdf.loadingTask.destroy()`.
 - **Rejected Alternatives:**
   - _Direct `pdfjs-dist@6.5.438` (Apache-2.0):_ Good alternative (and supports Node `>=22.13`), but requires manual worker configuration and custom operator-list walking to measure image coverage for scan detection.
   - _`pdf-parse@2.4.5` (Apache-2.0):_ Last modified 2025-10-29; hard-depends on outdated `pdfjs-dist@5.4.296` and native binary `@napi-rs/canvas@0.1.80`.

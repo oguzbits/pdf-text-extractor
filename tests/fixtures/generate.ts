@@ -134,7 +134,7 @@ export function createGermanContractPdf(): Promise<Uint8Array> {
         'Übersicht für größere Prüfungen: Änderungen an BGB-Verträgen bedürfen der Schriftform.'
       );
     doc.text('Vergütung: 1.250,00 € zzgl. gesetzlicher Umsatzsteuer gemäß § 14 UStG.');
-    doc.text('Vertrags\u00ADlaufzeit: zwölf Monate mit Kündigungsfrist.');
+    doc.text('Vertragslaufzeit: zwölf Monate mit Kündigungsfrist.');
     doc.text('Hinweis: E-Mail-Benachrichtigungen sowie Vertrags-\nund Nutzungsbedingungen gelten.');
   });
 }

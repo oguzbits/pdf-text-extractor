@@ -31,7 +31,7 @@ Single-package repository with strict separation between pure logic and I/O:
 3. **Untrusted PDF hardening:**
    - Enforce streaming request/file byte limits (never trust `Content-Length` alone).
    - Validate non-empty payload, offset-0 `%PDF-` magic bytes, and `.pdf` extension before parsing.
-   - Disable `isEvalSupported`, bound `maxImageSize`, check `pdf.numPages` before iterating pages, and enforce `MAX_EXTRACTED_CHARS` across pages.
+   - Disable outbound fetch (`useWorkerFetch: false`), XFA (`enableXfa: false`), font faces (`disableFontFace: true`), and warning logs (`verbosity: 0`), bound `maxImageSize`, check `pdf.numPages` before iterating pages, and enforce `MAX_EXTRACTED_CHARS` across pages (PDF.js v6 removed `eval()` support completely).
    - Run `inspectPages()` only when at least one page falls below the text threshold (avoid unnecessary image decoding on born-digital PDFs).
    - Execute parsing in `node:worker_threads` with hard timeout termination (`worker.terminate()`), V8 `resourceLimits` (against decompression bombs), bounded concurrency, and `AbortSignal` cancellation on client disconnect.
 4. **HTTP & frontend hardening:**
