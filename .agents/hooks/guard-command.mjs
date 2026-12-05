@@ -117,7 +117,7 @@ export function evaluateCommand(commandLine, projectRoot) {
 function main() {
   const raw = fs.readFileSync(0, 'utf8').trim();
   if (!raw) {
-    process.stdout.write('{}\n');
+    process.stdout.write(`${JSON.stringify({ decision: 'allow' })}\n`);
     return;
   }
   const payload = JSON.parse(raw);
@@ -128,7 +128,7 @@ function main() {
   if (reason) {
     process.stdout.write(`${JSON.stringify({ decision: 'deny', reason })}\n`);
   } else {
-    process.stdout.write('{}\n');
+    process.stdout.write(`${JSON.stringify({ decision: 'allow' })}\n`);
   }
 }
 
@@ -140,6 +140,6 @@ if (isEntryPoint) {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     process.stderr.write(`guard-command failed open: ${message}\n`);
-    process.stdout.write('{}\n');
+    process.stdout.write(`${JSON.stringify({ decision: 'allow' })}\n`);
   }
 }

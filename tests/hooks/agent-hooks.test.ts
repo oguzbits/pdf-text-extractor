@@ -85,19 +85,19 @@ describe('guard-command PreToolUse hook', () => {
     expect(runCommandHook('cat .env').decision).toBe('deny');
     expect(runCommandHook('cat .env.local').decision).toBe('deny');
     expect(runCommandHook('cat ~/.ssh/id_rsa').decision).toBe('deny');
-    expect(runCommandHook('cat .env.example').decision).toBeUndefined();
+    expect(runCommandHook('cat .env.example').decision).toBe('allow');
   });
 
   it('blocks recursive rm outside the repo root but allows removing local dist/', () => {
     expect(runCommandHook('rm -rf /tmp/outside-target').decision).toBe('deny');
     expect(runCommandHook('rm -rf ../sibling').decision).toBe('deny');
-    expect(runCommandHook('rm -rf dist').decision).toBeUndefined();
+    expect(runCommandHook('rm -rf dist').decision).toBe('allow');
   });
 
   it('allows normal workflow commands', () => {
-    expect(runCommandHook('pnpm check && pnpm test').decision).toBeUndefined();
-    expect(runCommandHook('git commit -m "feat: add core"').decision).toBeUndefined();
-    expect(runCommandHook('git push origin main').decision).toBeUndefined();
+    expect(runCommandHook('pnpm check && pnpm test').decision).toBe('allow');
+    expect(runCommandHook('git commit -m "feat: add core"').decision).toBe('allow');
+    expect(runCommandHook('git push origin main').decision).toBe('allow');
   });
 });
 
