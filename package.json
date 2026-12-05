@@ -11,7 +11,7 @@
   "scripts": {
     "dev:api": "tsx watch src/server/index.ts",
     "dev:web": "vite",
-    "dev": "sh -c 'cleanup() { trap - INT TERM; kill -TERM $API_PID $WEB_PID 2>/dev/null || true; wait $API_PID $WEB_PID 2>/dev/null || true; }; trap cleanup INT TERM; pnpm exec tsx watch src/server/index.ts & API_PID=$!; pnpm exec vite & WEB_PID=$!; wait'",
+    "dev": "node scripts/dev.mjs",
     "build:web": "vite build",
     "build:server": "tsc -p tsconfig.server.json",
     "build": "pnpm build:web && pnpm build:server",
