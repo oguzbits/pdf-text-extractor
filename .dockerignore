@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+.git
+.husky
+.agents
+.github
+.env
+.env.*
+*.log
+*.pdf
+.DS_Store
