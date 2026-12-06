@@ -11,6 +11,7 @@ import {
   ExtractResponseSchema,
   HealthResponseSchema,
 } from '../../src/shared/contract.js';
+import { LIMITS } from '../../src/shared/limits.js';
 import {
   createCorruptedPdf,
   createEmptyBlankPdf,
@@ -231,6 +232,18 @@ describe('HTTP API integration', () => {
     expect(timeoutRes.status).toBe(408);
     expect(ApiErrorSchema.parse(await timeoutRes.json()).code).toBe(ERROR_CODE.EXTRACTION_TIMEOUT);
 
+    const { app: cancelApp, logLines: cancelLogs } = createTestHarness({
+      extractPdf: async () => {
+        throw new PdfDomainError(ERROR_CODE.REQUEST_CANCELLED, 'Extraction was cancelled.');
+      },
+    });
+    const cancelRes = await cancelApp.request(
+      createUploadRequest(await createNormalSinglePagePdf(), 'cancelled.pdf')
+    );
+    expect(cancelRes.status).toBe(408);
+    expect(ApiErrorSchema.parse(await cancelRes.json()).code).toBe(ERROR_CODE.REQUEST_CANCELLED);
+    expect(cancelLogs.join('\n')).toContain(ERROR_CODE.REQUEST_CANCELLED);
+
     const { app: busyApp } = createTestHarness({
       extractPdf: async () => {
         throw new PdfDomainError(ERROR_CODE.TOO_MANY_REQUESTS, 'Busy.');
@@ -240,6 +253,7 @@ describe('HTTP API integration', () => {
       createUploadRequest(await createNormalSinglePagePdf(), 'busy.pdf')
     );
     expect(busyRes.status).toBe(429);
+    expect(busyRes.headers.get('retry-after')).toBe(String(LIMITS.RETRY_AFTER_SECONDS));
     expect(ApiErrorSchema.parse(await busyRes.json()).code).toBe(ERROR_CODE.TOO_MANY_REQUESTS);
   });
 

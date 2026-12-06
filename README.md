@@ -27,7 +27,7 @@ Only **6 pinned runtime dependencies** (`unpdf`, `hono`, `@hono/node-server`, `z
 
 | Layer                | Technology                                                                                                                                                                                       |
 | :------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Frontend             | [React 19](https://react.dev/), [Vite 8](https://vite.dev/), plain CSS design tokens, native `fetch` + `AbortController`                                                                         |
+| Frontend             | [React 19](https://react.dev/) (with React Compiler), [Vite 8](https://vite.dev/), plain CSS design tokens, native `fetch` + `AbortController`                                                   |
 | Backend              | [Hono 4](https://hono.dev/) (`@hono/node-server`), `node:worker_threads` isolation, allowlisted JSON stdout logger                                                                               |
 | PDF Engine           | [unpdf 2.2.3](https://github.com/unjs/unpdf) (MIT, bundles Mozilla PDF.js `6.5.438`, zero native deps)                                                                                           |
 | Contracts & Quality  | [Zod 4](https://zod.dev/) SSOT in `src/shared`, strict TypeScript 6, ESLint 10 (`no-restricted-imports` layer guards), Prettier, Vitest 5, `pdfkit` synthetic fixtures, Husky, GitHub Actions CI |

@@ -76,22 +76,47 @@ function extractPositionedItems(items: PdfTextContent['items']): PositionedTextI
   return positioned;
 }
 
-async function readSinglePageText(pdf: PdfProxy, pageNumber: number): Promise<string> {
-  const page = await pdf.getPage(pageNumber);
+async function readPdfPageData(pdf: PdfProxy, pageNumber: number) {
   try {
-    const [content, annotations] = await Promise.all([
-      page.getTextContent(),
-      page.getAnnotations(),
-    ]);
-    const positioned = extractPositionedItems(content.items);
-    const bodyText = normalizePageText(assemblePageText(positioned));
-    const annotationText = assembleAnnotationsText(annotations);
-    if (annotationText.length === 0) {
-      return bodyText;
+    const page = await pdf.getPage(pageNumber);
+    try {
+      const [content, annotations] = await Promise.all([
+        page.getTextContent(),
+        page.getAnnotations(),
+      ]);
+      return { content, annotations };
+    } finally {
+      page.cleanup();
     }
-    return bodyText.length > 0 ? `${bodyText}\n\n${annotationText}` : annotationText;
-  } finally {
-    page.cleanup();
+  } catch (error) {
+    throw new PdfExtractionError(
+      ERROR_CODE.CORRUPTED_PDF,
+      'Failed to read page content from the PDF document.',
+      { cause: error }
+    );
+  }
+}
+
+async function readSinglePageText(pdf: PdfProxy, pageNumber: number): Promise<string> {
+  const { content, annotations } = await readPdfPageData(pdf, pageNumber);
+  const positioned = extractPositionedItems(content.items);
+  const bodyText = normalizePageText(assemblePageText(positioned));
+  const annotationText = assembleAnnotationsText(annotations);
+  if (annotationText.length === 0) {
+    return bodyText;
+  }
+  return bodyText.length > 0 ? `${bodyText}\n\n${annotationText}` : annotationText;
+}
+
+async function inspectPdfPages(pdf: PdfProxy): Promise<readonly PageInspectionMetrics[]> {
+  try {
+    return (await inspectPages(pdf)).pages;
+  } catch (error) {
+    throw new PdfExtractionError(
+      ERROR_CODE.CORRUPTED_PDF,
+      'Failed to inspect PDF pages for scan detection.',
+      { cause: error }
+    );
   }
 }
 
@@ -140,9 +165,7 @@ export async function extractPdfText(
     }
 
     const { texts, totalChars, needsInspection } = await readAllPagesText(pdf, maxExtractedChars);
-    const inspections: readonly PageInspectionMetrics[] | undefined = needsInspection
-      ? (await inspectPages(pdf)).pages
-      : undefined;
+    const inspections = needsInspection ? await inspectPdfPages(pdf) : undefined;
 
     const pages: ExtractedPage[] = texts.map((text, index) => ({
       pageNumber: index + 1,
@@ -153,15 +176,6 @@ export async function extractPdfText(
 
     const { documentStatus, scannedPages } = classifyDocument(pages);
     return { totalPages: pdf.numPages, totalChars, documentStatus, scannedPages, pages };
-  } catch (error) {
-    if (error instanceof PdfExtractionError) {
-      throw error;
-    }
-    throw new PdfExtractionError(
-      ERROR_CODE.CORRUPTED_PDF,
-      'Failed to extract text from the PDF document.',
-      { cause: error }
-    );
   } finally {
     await pdf.loadingTask.destroy();
   }

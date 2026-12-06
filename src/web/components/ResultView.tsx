@@ -1,12 +1,6 @@
-import { useState } from 'react';
-
 import type { ExtractResponse } from '../../shared/contract.js';
-import {
-  COPY_FEEDBACK_MS,
-  formatBytes,
-  formatCombinedText,
-  triggerTextDownload,
-} from '../format.js';
+import { formatBytes, formatCombinedText, triggerTextDownload } from '../format.js';
+import { type CopyFeedbackState, useCopyFeedback } from '../use-copy-feedback.js';
 import { PageCard } from './PageCard.js';
 import { DocumentStatusBanner } from './StatusBanner.js';
 
@@ -17,17 +11,15 @@ interface ResultViewProps {
   readonly onReset: () => void;
 }
 
-const COPY_ALL_LABEL = {
+const COPY_ALL_LABEL: Record<CopyFeedbackState, string> = {
   idle: 'Copy all',
   copied: 'Copied all',
   failed: 'Copy failed',
-} as const;
-
-type CopyStatus = keyof typeof COPY_ALL_LABEL;
+};
 
 interface SummaryActionsProps {
   readonly hasAnyText: boolean;
-  readonly copyStatus: CopyStatus;
+  readonly copyStatus: CopyFeedbackState;
   readonly onCopyAll: () => void;
   readonly onDownload: () => void;
   readonly onReset: () => void;
@@ -60,20 +52,8 @@ function SummaryActions(props: SummaryActionsProps) {
 }
 
 export function ResultView({ filename, fileSize, data, onReset }: ResultViewProps) {
-  const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
-  const combinedText = formatCombinedText(data.pages);
+  const { status: copyStatus, copyText } = useCopyFeedback();
   const hasAnyText = data.totalChars > 0;
-
-  const handleCopyAll = async () => {
-    try {
-      await navigator.clipboard.writeText(combinedText);
-      setCopyStatus('copied');
-      window.setTimeout(() => setCopyStatus('idle'), COPY_FEEDBACK_MS.SUCCESS);
-    } catch {
-      setCopyStatus('failed');
-      window.setTimeout(() => setCopyStatus('idle'), COPY_FEEDBACK_MS.FAILED);
-    }
-  };
 
   return (
     <div className="result-view">
@@ -89,8 +69,8 @@ export function ResultView({ filename, fileSize, data, onReset }: ResultViewProp
         <SummaryActions
           hasAnyText={hasAnyText}
           copyStatus={copyStatus}
-          onCopyAll={() => void handleCopyAll()}
-          onDownload={() => triggerTextDownload(filename, combinedText)}
+          onCopyAll={() => void copyText(formatCombinedText(data.pages))}
+          onDownload={() => triggerTextDownload(filename, formatCombinedText(data.pages))}
           onReset={onReset}
         />
       </section>

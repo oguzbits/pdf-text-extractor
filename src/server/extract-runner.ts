@@ -102,7 +102,7 @@ function awaitWorkerResult(ctx: WorkerExecutionContext): Promise<ExtractResponse
     const onAbort = (): void => {
       finish(() => {
         void ctx.worker.terminate();
-        reject(new PdfDomainError(ERROR_CODE.EXTRACTION_TIMEOUT, 'Extraction was cancelled.'));
+        reject(new PdfDomainError(ERROR_CODE.REQUEST_CANCELLED, 'Extraction was cancelled.'));
       });
     };
 
@@ -164,15 +164,18 @@ function spawnExtractionWorker(
   config: ResolvedWorkerConfig
 ): Worker {
   const { url, execArgv } = resolveWorkerSpec();
+  // Copy once so the caller's buffer stays intact, then transfer zero-copy into the worker thread.
+  const transferableBytes = new Uint8Array(bytes);
   return new Worker(url, {
     execArgv,
     workerData: {
-      bytes: new Uint8Array(bytes),
+      bytes: transferableBytes,
       maxPages: options.maxPages ?? LIMITS.MAX_PAGES,
       maxExtractedChars: options.maxExtractedChars ?? LIMITS.MAX_EXTRACTED_CHARS,
       maxImagePixels: options.maxImagePixels ?? LIMITS.MAX_IMAGE_PIXELS,
       ...(options.delayMs !== undefined ? { delayMs: options.delayMs } : {}),
     },
+    transferList: [transferableBytes.buffer],
     resourceLimits: {
       maxOldGenerationSizeMb: config.maxOldGenMb,
       maxYoungGenerationSizeMb: config.maxYoungGenMb,
@@ -192,7 +195,7 @@ export function createWorkerExtractRunner(config: WorkerRunnerConfig = {}): Work
 
   const extractPdf: ExtractPdfFn = async (bytes, options = {}) => {
     if (options.signal?.aborted) {
-      throw new PdfDomainError(ERROR_CODE.EXTRACTION_TIMEOUT, 'Extraction was cancelled.');
+      throw new PdfDomainError(ERROR_CODE.REQUEST_CANCELLED, 'Extraction was cancelled.');
     }
 
     if (activeWorkers.size >= resolved.maxConcurrent) {

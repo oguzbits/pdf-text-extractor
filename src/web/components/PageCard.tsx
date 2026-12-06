@@ -1,7 +1,5 @@
-import { useState } from 'react';
-
 import { type ExtractedPage, PAGE_STATUS, type PageStatus } from '../../shared/contract.js';
-import { COPY_FEEDBACK_MS } from '../format.js';
+import { type CopyFeedbackState, useCopyFeedback } from '../use-copy-feedback.js';
 
 interface PageCardProps {
   readonly page: ExtractedPage;
@@ -19,25 +17,14 @@ const EMPTY_PLACEHOLDER: Record<PageStatus, string> = {
   [PAGE_STATUS.SCANNED]: 'Image-only scanned page without an embedded text layer.',
 };
 
-const COPY_LABEL = {
+const COPY_LABEL: Record<CopyFeedbackState, string> = {
   idle: 'Copy page',
   copied: 'Copied',
   failed: 'Copy failed',
-} as const;
+};
 
 export function PageCard({ page }: PageCardProps) {
-  const [copyState, setCopyState] = useState<keyof typeof COPY_LABEL>('idle');
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(page.text);
-      setCopyState('copied');
-      window.setTimeout(() => setCopyState('idle'), COPY_FEEDBACK_MS.SUCCESS);
-    } catch {
-      setCopyState('failed');
-      window.setTimeout(() => setCopyState('idle'), COPY_FEEDBACK_MS.FAILED);
-    }
-  };
+  const { status: copyState, copyText } = useCopyFeedback();
 
   return (
     <section className="page-card" aria-label={`Page ${page.pageNumber}`}>
@@ -52,7 +39,7 @@ export function PageCard({ page }: PageCardProps) {
           type="button"
           className="btn btn--ghost"
           disabled={page.text.length === 0}
-          onClick={() => void handleCopy()}
+          onClick={() => void copyText(page.text)}
         >
           {COPY_LABEL[copyState]}
         </button>

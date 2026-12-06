@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { PAGE_STATUS } from '../../src/shared/contract.js';
+import { ERROR_CODE, PAGE_STATUS } from '../../src/shared/contract.js';
+import { LIMITS } from '../../src/shared/limits.js';
 import { formatBytes, formatCombinedText, sanitizeDownloadFilename } from '../../src/web/format.js';
+import { validateClientFile } from '../../src/web/use-pdf-extraction.js';
 
 describe('web format helpers', () => {
   it('sanitizes download filenames against path traversal and special characters', () => {
@@ -32,5 +34,16 @@ describe('web format helpers', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(2048)).toBe('2.0 KB');
     expect(formatBytes(10 * 1024 * 1024)).toBe('10.00 MB');
+  });
+
+  it('pre-validates empty, oversized, and non-.pdf files on the client before upload', () => {
+    expect(validateClientFile({ name: 'empty.pdf', size: 0 })?.code).toBe(ERROR_CODE.EMPTY_FILE);
+    expect(validateClientFile({ name: 'huge.pdf', size: LIMITS.MAX_FILE_BYTES + 1 })?.code).toBe(
+      ERROR_CODE.FILE_TOO_LARGE
+    );
+    expect(validateClientFile({ name: 'image.png', size: 1024 })?.code).toBe(
+      ERROR_CODE.UNSUPPORTED_FILE
+    );
+    expect(validateClientFile({ name: 'Contract.PDF', size: 1024 })).toBeUndefined();
   });
 });

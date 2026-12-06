@@ -183,6 +183,11 @@ export function createApp(deps: AppDependencies = {}): Hono<AppEnv> {
 
     c.header(REQUEST_ID_HEADER, requestId);
     c.header('Cache-Control', 'no-store');
+    if (mapped.headers !== undefined) {
+      for (const [name, value] of Object.entries(mapped.headers)) {
+        c.header(name, value);
+      }
+    }
     logger.log({
       requestId,
       event: 'extract',

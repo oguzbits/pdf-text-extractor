@@ -20,13 +20,15 @@ afterEach(async () => {
 });
 
 describe('worker extract runner', () => {
-  it('extracts PDF text inside an isolated worker thread', async () => {
+  it('extracts PDF text inside an isolated worker thread without detaching caller bytes', async () => {
     const runner = trackRunner(createWorkerExtractRunner());
     const bytes = await createNormalSinglePagePdf();
+    const originalLength = bytes.byteLength;
 
     const result = ExtractResponseSchema.parse(await runner.extractPdf(bytes));
     expect(result.documentStatus).toBe(DOCUMENT_STATUS.TEXT);
     expect(result.pages[0]?.text).toContain('Synthetic Service Agreement');
+    expect(bytes.byteLength).toBe(originalLength);
   });
 
   it('propagates domain error codes from the worker without leaking raw parser internals', async () => {
@@ -66,7 +68,7 @@ describe('worker extract runner', () => {
     expect(firstResult.totalPages).toBe(1);
   });
 
-  it('terminates the worker immediately when AbortSignal fires', async () => {
+  it('terminates the worker immediately with REQUEST_CANCELLED when AbortSignal fires', async () => {
     const runner = trackRunner(createWorkerExtractRunner({ timeoutMs: 5_000 }));
     const bytes = await createNormalSinglePagePdf();
     const controller = new AbortController();
@@ -75,7 +77,7 @@ describe('worker extract runner', () => {
     setTimeout(() => controller.abort(), 150);
 
     await expect(pending).rejects.toSatisfy(
-      (err: unknown) => err instanceof PdfDomainError && err.code === ERROR_CODE.EXTRACTION_TIMEOUT
+      (err: unknown) => err instanceof PdfDomainError && err.code === ERROR_CODE.REQUEST_CANCELLED
     );
   });
 });

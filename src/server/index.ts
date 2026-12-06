@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { serve } from '@hono/node-server';
 
+import { LIMITS } from '../shared/limits.js';
 import { createApp } from './app.js';
 import { createWorkerExtractRunner } from './extract-runner.js';
 import { createJsonLogger } from './logger.js';
@@ -68,13 +69,22 @@ function startServer(): void {
       status: 200,
       durationMs: 0,
     });
+    const forceCloseTimer = setTimeout(() => {
+      if ('closeAllConnections' in server && typeof server.closeAllConnections === 'function') {
+        server.closeAllConnections();
+      }
+    }, LIMITS.SHUTDOWN_DRAIN_MS);
+    forceCloseTimer.unref();
+
     server.close(() => {
+      clearTimeout(forceCloseTimer);
       void runner.shutdown().finally(() => {
         process.exit(0);
       });
     });
-    if ('closeAllConnections' in server && typeof server.closeAllConnections === 'function') {
-      server.closeAllConnections();
+
+    if ('closeIdleConnections' in server && typeof server.closeIdleConnections === 'function') {
+      server.closeIdleConnections();
     }
   };
 

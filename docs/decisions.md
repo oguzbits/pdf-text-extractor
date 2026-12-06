@@ -33,7 +33,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ## ADR-02: Single-Package Full-Stack (Hono + React/Vite, Zero UI/Query Libraries)
 
-- **Decision:** Build a single-package TypeScript project with only 6 runtime dependencies (`unpdf`, `hono`, `@hono/node-server`, `zod`, `react`, `react-dom`): Hono Node.js API (`src/server` with dependency-injected `createApp(deps)`, `X-Request-Id` correlation, and graceful `SIGTERM`/`SIGINT` shutdown), pure extraction core (`src/core`), shared Zod contracts (`src/shared`), and a React + Vite frontend (`src/web`) using plain CSS design tokens, native `fetch` + `AbortController`, and an explicit discriminated-union state machine (`idle | loading | success | error`).
+- **Decision:** Build a single-package TypeScript project with only 6 runtime dependencies (`unpdf`, `hono`, `@hono/node-server`, `zod`, `react`, `react-dom`): Hono Node.js API (`src/server` with dependency-injected `createApp(deps)`, `X-Request-Id` correlation, `Retry-After` on `429`, and graceful `SIGTERM`/`SIGINT` connection draining), pure extraction core (`src/core`), shared Zod contracts (`src/shared`), and a React 19 + Vite 8 frontend (`src/web`) compiled with the React Compiler (`babel-plugin-react-compiler` via `@rolldown/plugin-babel` — zero extra runtime dependencies), using plain CSS design tokens, native `fetch` + `AbortController`, client-side file pre-validation, and an explicit discriminated-union state machine (`idle | loading | success | error`).
 - **Rejected Alternatives:**
   - _Pure client-side SPA with `pdf.js`:_ Strong privacy story (bytes stay in browser), but omits backend architecture, server-side boundary validation, resource/concurrency limits, and structured logging — weak signal for a Full Stack role, plus browser worker/CMap bundling complexity.
   - _Multi-package pnpm monorepo (`apps/*`, `packages/*`):_ Unnecessary tooling overhead for a ~15-file single-purpose project.
@@ -66,10 +66,10 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ## ADR-04: Worker Isolation, Hard Timeouts, Memory Caps & Cancellation
 
-- **Decision:** Run PDF parsing in a dedicated Node.js `node:worker_threads` worker per request (bounded by `MAX_CONCURRENT_EXTRACTIONS = 3`) with:
-  1. Hard timeout termination (`worker.terminate()` after `10 s`),
+- **Decision:** Run PDF parsing in a dedicated Node.js `node:worker_threads` worker per request (bounded by `MAX_CONCURRENT_EXTRACTIONS = 3`, with zero-copy `transferList` handoff of the isolated buffer copy) with:
+  1. Hard timeout termination (`worker.terminate()` after `10 s` → `EXTRACTION_TIMEOUT`),
   2. V8 memory cap (`resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 64 }`) to contain PDF decompression bombs without crashing the main server,
-  3. Immediate worker termination on client disconnect (`AbortSignal` from `req.raw.signal`),
+  3. Immediate worker termination on client disconnect (`AbortSignal` from `req.raw.signal` → distinct `REQUEST_CANCELLED` code for clean timeout vs. cancellation observability),
   4. Explicit worker entry resolution that works cleanly in both TypeScript dev/test (`tsx`/Vitest) and compiled production JS (`dist/`).
 - **Rejected Alternatives:**
   - _`Promise.race([extract(), sleep(timeout)])` on the main event loop:_ Cannot interrupt CPU-bound synchronous parsing or isolate V8 OOMs; a pathological PDF stalls or crashes the HTTP server.
