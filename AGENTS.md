@@ -35,7 +35,7 @@ Single-package repository with strict separation between pure logic and I/O:
    - Run `inspectPages()` only when at least one page falls below the text threshold (avoid unnecessary image decoding on born-digital PDFs).
    - Execute parsing in `node:worker_threads` with hard timeout termination (`worker.terminate()`), V8 `resourceLimits` (against decompression bombs), bounded concurrency, and `AbortSignal` cancellation on client disconnect.
 4. **HTTP & frontend hardening:**
-   - Apply Hono `secureHeaders` (strict CSP without `unsafe-eval`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`) and `Cache-Control: no-store` on `POST /api/extract`.
+   - Apply Hono `secureHeaders` (strict CSP without `unsafe-eval`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`), `Cache-Control: no-store` on `POST /api/extract`, `Sec-Fetch-Site: cross-site` upload rejection (`403 FORBIDDEN_ORIGIN`), and explicit HTTP `headersTimeout`/`requestTimeout`.
    - Serve API and UI same-origin in production (no wildcard CORS); use Hono `serveStatic` against path traversal.
    - Render extracted text as plain text nodes only (never `dangerouslySetInnerHTML`, never auto-link URLs from PDF text). Sanitize `.txt` download filenames to `[a-zA-Z0-9._-]` and call `URL.revokeObjectURL()`.
 5. **No secrets or real documents:** Never commit `.env` files, keys, tokens, or real user PDFs.
