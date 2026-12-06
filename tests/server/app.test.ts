@@ -257,6 +257,34 @@ describe('HTTP API integration', () => {
     expect(ApiErrorSchema.parse(await busyRes.json()).code).toBe(ERROR_CODE.TOO_MANY_REQUESTS);
   });
 
+  it('rejects cross-site browser uploads (403 FORBIDDEN_ORIGIN) while allowing same-origin and API clients', async () => {
+    const { app } = createTestHarness();
+    const bytes = await createNormalSinglePagePdf();
+
+    const makeWithFetchSite = (site?: string) => {
+      const form = new FormData();
+      form.append(
+        'file',
+        new File([Uint8Array.from(bytes)], 'doc.pdf', { type: 'application/pdf' })
+      );
+      return new Request('http://localhost/api/extract', {
+        method: 'POST',
+        body: form,
+        ...(site !== undefined ? { headers: { 'Sec-Fetch-Site': site } } : {}),
+      });
+    };
+
+    const crossSiteRes = await app.request(makeWithFetchSite('cross-site'));
+    expect(crossSiteRes.status).toBe(403);
+    expect(ApiErrorSchema.parse(await crossSiteRes.json()).code).toBe(ERROR_CODE.FORBIDDEN_ORIGIN);
+
+    const sameOriginRes = await app.request(makeWithFetchSite('same-origin'));
+    expect(sameOriginRes.status).toBe(200);
+
+    const directApiRes = await app.request(makeWithFetchSite());
+    expect(directApiRes.status).toBe(200);
+  });
+
   it('never leaks filenames, extracted text, or raw error messages in logs or 500 responses', async () => {
     const secretFilename = 'Arbeitsvertrag_Max_Mustermann_CONFIDENTIAL.pdf';
     const rawSecretError = 'SECRET_INTERNAL_PARSER_SNIPPET_9911';

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 
 import { serveStatic } from '@hono/node-server/serve-static';
-import { type Context, Hono } from 'hono';
+import { type Context, Hono, type Next } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 
@@ -37,6 +37,18 @@ type AppEnv = { Variables: AppVariables };
 
 const REQUEST_ID_HEADER = 'X-Request-Id';
 const UPLOAD_FIELD_NAME = 'file';
+const FETCH_SITE_HEADER = 'sec-fetch-site';
+const CROSS_SITE_VALUE = 'cross-site';
+
+function rejectCrossSiteUpload(c: Context<AppEnv>, next: Next) {
+  if (c.req.header(FETCH_SITE_HEADER)?.toLowerCase() === CROSS_SITE_VALUE) {
+    throw new PdfValidationError(
+      ERROR_CODE.FORBIDDEN_ORIGIN,
+      'Cross-site PDF uploads are not allowed.'
+    );
+  }
+  return next();
+}
 
 function resolveLimits(overrides: Partial<ServerLimits> = {}): ServerLimits {
   return {
@@ -167,6 +179,7 @@ export function createApp(deps: AppDependencies = {}): Hono<AppEnv> {
 
   app.post(
     '/api/extract',
+    rejectCrossSiteUpload,
     bodyLimit({ maxSize: limits.maxRequestBytes, onError: createBodyLimitHandler(logger) }),
     createExtractHandler(extractPdf, logger, limits)
   );

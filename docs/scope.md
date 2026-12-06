@@ -30,13 +30,13 @@
      - Max extraction time: `10 s` via `worker_threads` hard termination (`408 EXTRACTION_TIMEOUT`)
      - Worker V8 heap cap: `256 MB` old generation / `64 MB` young generation against decompression bombs (`422 PDF_RESOURCE_LIMIT`)
      - Max concurrent extractions: `3` (`429 TOO_MANY_REQUESTS` with `Retry-After` header), plus immediate worker termination on client disconnect (`AbortSignal` → `408 REQUEST_CANCELLED`)
-   - HTTP hardening: Hono `secureHeaders` (strict CSP without `unsafe-eval`, `nosniff`, `DENY`, `no-referrer`), `Cache-Control: no-store` on `POST /api/extract`, same-origin serving in production (no wildcard CORS), and safe `INTERNAL_ERROR` fallback without message/stack leakage.
+   - HTTP hardening: Hono `secureHeaders` (strict CSP without `unsafe-eval`, `nosniff`, `DENY`, `no-referrer`), `Cache-Control: no-store` on `POST /api/extract`, `Sec-Fetch-Site: cross-site` rejection (`403 FORBIDDEN_ORIGIN`) before reading multipart bodies, explicit HTTP `headersTimeout` (`10 s`) / `requestTimeout` (`30 s`) against Slowloris/Slow-POST, same-origin serving in production (no wildcard CORS), and safe `INTERNAL_ERROR` fallback without message/stack leakage.
    - In-memory processing only — no disk temp files, no persistence.
    - Structured JSON logging with allowlisted operational metadata only (no text content, no filenames, no raw parser errors).
 3. **Pure Extraction Core (`src/core`)**
    - Local, deterministic PDF.js-based text extraction (`unpdf`), zero external APIs or LLMs.
    - Geometry-based line/paragraph reconstruction (`assemblePageText`: baseline grouping, horizontal word-gap recovery, adaptive `\n\n` paragraph breaks) and visible `FreeText`/AcroForm `Widget` annotation extraction (excluding `Hidden` and `NoView` annotations).
-   - Accurate German text handling: Unicode NFC normalization (`ä, ö, ü, Ä, Ö, Ü, ß, §, €`), Wingdings/Symbol PUA checkbox/bullet mapping (`☐`, `☑`, `☒`, `•`), control-character and BOM cleanup, soft-hyphen (`\u00AD`) removal, and verbatim preservation of hard line-break hyphens to avoid corrupting compound words.
+   - Accurate German text handling: Unicode NFC normalization (`ä, ö, ü, Ä, Ö, Ü, ß, §, €`), Wingdings/Symbol PUA checkbox/bullet mapping (`☐`, `☑`, `☒`, `•`), C0/C1 control-character, Unicode bidirectional override (`U+202A–U+202E`, `U+2066–U+2069`), and BOM cleanup, soft-hyphen (`\u00AD`) removal, and verbatim preservation of hard line-break hyphens to avoid corrupting compound words.
    - Per-page classification distinguishing `text`, `empty` (no text and no images), and `scanned` (negligible text with image coverage), plus document-level `partial_scan` detection for hybrid PDFs. `inspectPages()` runs lazily only when at least one page falls below the text threshold.
 4. **Synthetic Test Suite (`tests/`)**
    - Deterministic, script-generated synthetic PDF fixtures (`pdfkit`) — zero real, personal, or confidential documents.

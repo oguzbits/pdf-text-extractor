@@ -16,6 +16,11 @@ describe('normalizePageText', () => {
     expect(normalizePageText(raw)).toBe('Vertragslaufzeit:\t12 Monate\n§ 1\nGeltungsbereich');
   });
 
+  it('strips Unicode bidirectional override and C1 control characters to prevent visual spoofing', () => {
+    const raw = 'Betrag: \u202E0001\u202C EUR \u2066(netto)\u2069\u0085\u009B';
+    expect(normalizePageText(raw)).toBe('Betrag: 0001 EUR (netto)');
+  });
+
   it('preserves hard hyphens in German compounds and suspended hyphens verbatim', () => {
     const raw = 'BGB-Vertrag und E-Mail-Adresse\nVertrags-\nund Nutzungsbedingungen';
     expect(normalizePageText(raw)).toBe(raw);

@@ -176,19 +176,21 @@ docker run --rm --read-only -p 3000:3000 pdf-text-extractor
 
 ## Limits, privacy & security
 
-| Guard                 | Default                                          | HTTP Response                                                     |
-| :-------------------- | :----------------------------------------------- | :---------------------------------------------------------------- |
-| Max upload file size  | `10 MB` (streaming `bodyLimit` + buffer check)   | `413 FILE_TOO_LARGE`                                              |
-| Max page count        | `50` pages (checked before iterating pages)      | `422 TOO_MANY_PAGES`                                              |
-| Max extracted text    | `2,000,000` characters                           | `422 CONTENT_TOO_LARGE`                                           |
-| Max extraction time   | `10 s` (hard `worker.terminate()`)               | `408 EXTRACTION_TIMEOUT`                                          |
-| Worker V8 heap cap    | `256 MB` old gen / `64 MB` young gen             | `422 PDF_RESOURCE_LIMIT`                                          |
-| Max concurrent parses | `3` in-flight workers (+ `AbortSignal` cancel)   | `429 TOO_MANY_REQUESTS` (`Retry-After`) / `408 REQUEST_CANCELLED` |
-| File type validation  | Non-empty, offset-0 `%PDF-` magic bytes + `.pdf` | `400 EMPTY_FILE` / `415 UNSUPPORTED_FILE`                         |
+| Guard                 | Default                                                         | HTTP Response                                                     |
+| :-------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------- |
+| Max upload file size  | `10 MB` (streaming `bodyLimit` + buffer check)                  | `413 FILE_TOO_LARGE`                                              |
+| Max page count        | `50` pages (checked before iterating pages)                     | `422 TOO_MANY_PAGES`                                              |
+| Max extracted text    | `2,000,000` characters                                          | `422 CONTENT_TOO_LARGE`                                           |
+| Max extraction time   | `10 s` (hard `worker.terminate()`)                              | `408 EXTRACTION_TIMEOUT`                                          |
+| Worker V8 heap cap    | `256 MB` old gen / `64 MB` young gen                            | `422 PDF_RESOURCE_LIMIT`                                          |
+| Max concurrent parses | `3` in-flight workers (+ `AbortSignal` cancel)                  | `429 TOO_MANY_REQUESTS` (`Retry-After`) / `408 REQUEST_CANCELLED` |
+| File type validation  | Non-empty, offset-0 `%PDF-` magic bytes + `.pdf`                | `400 EMPTY_FILE` / `415 UNSUPPORTED_FILE`                         |
+| Cross-site uploads    | Reject `Sec-Fetch-Site: cross-site` before reading body         | `403 FORBIDDEN_ORIGIN`                                            |
+| HTTP socket timeouts  | `10 s` headers / `30 s` request timeout (Slowloris / Slow-POST) | Connection closed cleanly before stalling workers                 |
 
 - **No persistence:** Uploaded bytes and extracted text exist in RAM only.
 - **No content in logs:** JSON logs emit allowlisted operational metadata only (`timestamp`, `requestId`, `event`, `status`, `durationMs`, `byteLength`, `pageCount`, `errorCode`) — never filenames, extracted text, or raw parser errors.
-- **HTTP & UI hardening:** Hono `secureHeaders` (strict CSP without `unsafe-eval`, `nosniff`, `DENY`, `no-referrer`), `Cache-Control: no-store` on `POST /api/extract`, same-origin production serving, plain-text React rendering only, sanitized `.txt` download filenames, and `URL.revokeObjectURL()`.
+- **HTTP & UI hardening:** Hono `secureHeaders` (strict CSP without `unsafe-eval`, `nosniff`, `DENY`, `no-referrer`), `Cache-Control: no-store` on `POST /api/extract`, `Sec-Fetch-Site: cross-site` Fetch-Metadata upload guard, explicit HTTP `headersTimeout`/`requestTimeout`, same-origin production serving, Unicode Bidi-override & C0/C1 control stripping (prevents visual spoofing), plain-text React rendering only, sanitized `.txt` download filenames, and `URL.revokeObjectURL()`.
 - **Synthetic test data & stress verification:** No real, personal, or confidential PDFs are stored in this repository (`*.pdf` is gitignored). All automated tests use deterministic fixtures generated in memory by `tests/fixtures/generate.ts`. In addition, the compiled worker runner was locally stress-tested (ephemerally in `/tmp`, not committed) against 1,180+ public edge-case PDFs from `pdf-association/safedocs`, `py-pdf/sample-files`, and `mozilla/pdf.js` with zero unhandled crashes and verified live V8 heap containment on pathological PDFs.
 
 ## Scripts

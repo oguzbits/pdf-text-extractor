@@ -57,6 +57,13 @@ function startServer(): void {
     });
   });
 
+  if ('headersTimeout' in server) {
+    server.headersTimeout = LIMITS.SERVER_HEADERS_TIMEOUT_MS;
+  }
+  if ('requestTimeout' in server) {
+    server.requestTimeout = LIMITS.SERVER_REQUEST_TIMEOUT_MS;
+  }
+
   let shuttingDown = false;
   const shutdown = (signal: string): void => {
     if (shuttingDown) {
