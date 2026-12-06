@@ -102,7 +102,7 @@ tests/
 ├── fixtures/ # Deterministic synthetic PDF factory (pdfkit + minimal ASCII PDFs) — zero real PDFs
 ├── core/     # Unit tests for validation, assembly, annotations, normalization, classification, extraction
 ├── server/   # HTTP integration & worker timeout/concurrency/cancellation/privacy tests
-├── web/      # Download filename sanitization & formatting tests
+├── web/      # Download filename sanitization, formatting & client pre-validation tests
 └── hooks/    # Deterministic workspace agent-hook guardrail tests
 ```
 
@@ -113,7 +113,7 @@ tests/
 - **`unpdf@2.2.3` over `pdf-parse`, `pdf2json`, or `mupdf`:** Ships patched PDF.js `6.5.438` with zero native dependencies, MIT license, and built-in `inspectPages()` for exact image-coverage scan detection.
 - **`worker_threads` hard timeouts + V8 `resourceLimits`:** `Promise.race` cannot interrupt CPU-bound parsing or contain decompression bombs; terminating an isolated worker keeps the HTTP server healthy.
 - **Plain-text fidelity over speculative reflow / 2D table heuristics:** Preserves hard line breaks and German compound hyphens (`BGB-Vertrag`, `Vertrags-\nund Nutzungsbedingungen`) verbatim while reconstructing clear `\n\n` paragraph breaks from geometry.
-- **Zero UI or query libraries:** Native semantic HTML + plain CSS tokens + a 35-line `fetch`/`AbortController` state machine keep the bundle minimal and readable.
+- **Zero UI or query libraries:** Native semantic HTML + plain CSS tokens + a lightweight `fetch`/`AbortController` state machine (compiled with the React 19 Compiler) keep the bundle minimal and readable.
 
 Full rationale and verified sources: [docs/decisions.md](docs/decisions.md) · Build plan: [docs/plan.md](docs/plan.md) · Engineering rules & DoD: [AGENTS.md](AGENTS.md).
 
@@ -176,15 +176,15 @@ docker run --rm --read-only -p 3000:3000 pdf-text-extractor
 
 ## Limits, privacy & security
 
-| Guard                 | Default                                          | HTTP Response                             |
-| :-------------------- | :----------------------------------------------- | :---------------------------------------- |
-| Max upload file size  | `10 MB` (streaming `bodyLimit` + buffer check)   | `413 FILE_TOO_LARGE`                      |
-| Max page count        | `50` pages (checked before iterating pages)      | `422 TOO_MANY_PAGES`                      |
-| Max extracted text    | `2,000,000` characters                           | `422 CONTENT_TOO_LARGE`                   |
-| Max extraction time   | `10 s` (hard `worker.terminate()`)               | `408 EXTRACTION_TIMEOUT`                  |
-| Worker V8 heap cap    | `256 MB` old gen / `64 MB` young gen             | `422 PDF_RESOURCE_LIMIT`                  |
-| Max concurrent parses | `3` in-flight workers (+ `AbortSignal` cancel)   | `429 TOO_MANY_REQUESTS`                   |
-| File type validation  | Non-empty, offset-0 `%PDF-` magic bytes + `.pdf` | `400 EMPTY_FILE` / `415 UNSUPPORTED_FILE` |
+| Guard                 | Default                                          | HTTP Response                                                     |
+| :-------------------- | :----------------------------------------------- | :---------------------------------------------------------------- |
+| Max upload file size  | `10 MB` (streaming `bodyLimit` + buffer check)   | `413 FILE_TOO_LARGE`                                              |
+| Max page count        | `50` pages (checked before iterating pages)      | `422 TOO_MANY_PAGES`                                              |
+| Max extracted text    | `2,000,000` characters                           | `422 CONTENT_TOO_LARGE`                                           |
+| Max extraction time   | `10 s` (hard `worker.terminate()`)               | `408 EXTRACTION_TIMEOUT`                                          |
+| Worker V8 heap cap    | `256 MB` old gen / `64 MB` young gen             | `422 PDF_RESOURCE_LIMIT`                                          |
+| Max concurrent parses | `3` in-flight workers (+ `AbortSignal` cancel)   | `429 TOO_MANY_REQUESTS` (`Retry-After`) / `408 REQUEST_CANCELLED` |
+| File type validation  | Non-empty, offset-0 `%PDF-` magic bytes + `.pdf` | `400 EMPTY_FILE` / `415 UNSUPPORTED_FILE`                         |
 
 - **No persistence:** Uploaded bytes and extracted text exist in RAM only.
 - **No content in logs:** JSON logs emit allowlisted operational metadata only (`timestamp`, `requestId`, `event`, `status`, `durationMs`, `byteLength`, `pageCount`, `errorCode`) — never filenames, extracted text, or raw parser errors.

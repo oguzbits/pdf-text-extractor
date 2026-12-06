@@ -16,7 +16,7 @@
 ## In Scope
 
 1. **Web Interface (`src/web`)**
-   - Single-PDF upload via drag-and-drop and accessible file picker (`.pdf`).
+   - Single-PDF upload via drag-and-drop and accessible file picker (`.pdf`) with fast client-side pre-validation (empty, oversized, non-`.pdf`) backed by authoritative server checks.
    - Clear loading state with `Cancel` abort, dismissible error banners (`Clear`), and document-level status banners (extracted, blank, scanned, or partially scanned).
    - Page-by-page plain-text output showing page number, page status (`text`, `empty`, `scanned`), and character count (no `dangerouslySetInnerHTML`, no auto-linking of extracted URLs).
    - Actions: `Clear` result, copy individual page text, copy full document text, and download UTF-8 `.txt` with explicit page markers (`--- Page N ---`), sanitized filename, and `URL.revokeObjectURL()` cleanup.
@@ -29,7 +29,7 @@
      - Max extracted text: `2,000,000` characters (`422 CONTENT_TOO_LARGE`)
      - Max extraction time: `10 s` via `worker_threads` hard termination (`408 EXTRACTION_TIMEOUT`)
      - Worker V8 heap cap: `256 MB` old generation / `64 MB` young generation against decompression bombs (`422 PDF_RESOURCE_LIMIT`)
-     - Max concurrent extractions: `3` (`429 TOO_MANY_REQUESTS`), plus immediate worker termination on client disconnect (`AbortSignal`)
+     - Max concurrent extractions: `3` (`429 TOO_MANY_REQUESTS` with `Retry-After` header), plus immediate worker termination on client disconnect (`AbortSignal` → `408 REQUEST_CANCELLED`)
    - HTTP hardening: Hono `secureHeaders` (strict CSP without `unsafe-eval`, `nosniff`, `DENY`, `no-referrer`), `Cache-Control: no-store` on `POST /api/extract`, same-origin serving in production (no wildcard CORS), and safe `INTERNAL_ERROR` fallback without message/stack leakage.
    - In-memory processing only — no disk temp files, no persistence.
    - Structured JSON logging with allowlisted operational metadata only (no text content, no filenames, no raw parser errors).
@@ -80,7 +80,7 @@
 | 14  | Too many pages                    | Multi-page PDF exceeding configured page limit                                    | HTTP `422`, `code: 'TOO_MANY_PAGES'`; aborted right after `pdf.numPages` check                                        |
 | 15  | Output character limit            | Text exceeding configured `MAX_EXTRACTED_CHARS` override                          | HTTP `422`, `code: 'CONTENT_TOO_LARGE'`; stopped early without unbounded allocation                                   |
 | 16  | Extraction timeout                | Slow/stalled worker probe with short test timeout                                 | HTTP `408`, `code: 'EXTRACTION_TIMEOUT'`; worker terminated cleanly                                                   |
-| 17  | Concurrency limit                 | Concurrent in-flight requests exceeding `MAX_CONCURRENT_EXTRACTIONS`              | Excess request gets HTTP `429`, `code: 'TOO_MANY_REQUESTS'`; slot released after completion                           |
+| 17  | Concurrency limit                 | Concurrent in-flight requests exceeding `MAX_CONCURRENT_EXTRACTIONS`              | Excess request gets HTTP `429`, `code: 'TOO_MANY_REQUESTS'` + `Retry-After`; slot released after completion           |
 | 18  | Privacy & security headers        | Logger spy + response header check across success/error cases                     | Zero log entries contain filenames or document text; `Cache-Control: no-store` and CSP headers present                |
 | 19  | Filled forms & hidden annotations | `createAnnotatedFormPdf()` & `createVisibleAndHiddenAnnotationsPdf()`             | Visible `FreeText` and AcroForm `Widget` text/choice values extracted; `Hidden`/`NoView` annotations excluded         |
 | 20  | Wingdings PUA symbols             | Synthetic text containing `U+F06F`, `U+F0FE`, `U+F0FD`, `U+F0B7`                  | Idempotently mapped to standard Unicode (`☐`, `☑`, `☒`, `•`)                                                          |
