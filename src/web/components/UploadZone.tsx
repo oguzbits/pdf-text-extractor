@@ -30,6 +30,11 @@ function UploadIcon() {
   );
 }
 
+function isLeavingDropZone(event: DragEvent<HTMLDivElement>): boolean {
+  const nextTarget = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+  return !event.currentTarget.contains(nextTarget);
+}
+
 export function UploadZone({ disabled, onSelectFile }: UploadZoneProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -64,7 +69,7 @@ export function UploadZone({ disabled, onSelectFile }: UploadZoneProps) {
       }}
       onDragLeave={(e) => {
         e.preventDefault();
-        setIsDragOver(false);
+        if (isLeavingDropZone(e)) setIsDragOver(false);
       }}
       onDrop={handleDrop}
     >

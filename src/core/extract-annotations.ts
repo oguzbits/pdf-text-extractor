@@ -75,6 +75,30 @@ function readAnnotationText(raw: unknown): AnnotationTextItem | null {
   return { text: normalized, x, y };
 }
 
+function orderAnnotationsTopToBottom(items: readonly AnnotationTextItem[]): AnnotationTextItem[] {
+  const byY = [...items].sort((a, b) => b.y - a.y);
+  const rows: AnnotationTextItem[][] = [];
+
+  for (const item of byY) {
+    const lastRow = rows[rows.length - 1];
+    const rowAnchor = lastRow?.[0];
+    if (lastRow !== undefined && rowAnchor !== undefined) {
+      if (Math.abs(rowAnchor.y - item.y) <= SAME_ROW_Y_TOLERANCE) {
+        lastRow.push(item);
+        continue;
+      }
+    }
+    rows.push([item]);
+  }
+
+  const ordered: AnnotationTextItem[] = [];
+  for (const row of rows) {
+    row.sort((a, b) => a.x - b.x);
+    ordered.push(...row);
+  }
+  return ordered;
+}
+
 /**
  * Extracts visible FreeText and filled AcroForm Widget (text/choice) values
  * ordered top-to-bottom, left-to-right. Hidden and NoView annotations are skipped.
@@ -87,6 +111,7 @@ export function assembleAnnotationsText(annotations: readonly unknown[]): string
       extracted.push(item);
     }
   }
-  extracted.sort((a, b) => (Math.abs(b.y - a.y) > SAME_ROW_Y_TOLERANCE ? b.y - a.y : a.x - b.x));
-  return extracted.map((item) => item.text).join('\n');
+  return orderAnnotationsTopToBottom(extracted)
+    .map((item) => item.text)
+    .join('\n');
 }

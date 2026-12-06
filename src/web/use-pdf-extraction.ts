@@ -98,6 +98,9 @@ export function usePdfExtraction() {
         setState(mapApiResultToState(file, result));
       }
     } catch (error) {
+      if (controller.signal.aborted) {
+        return;
+      }
       if (error instanceof DOMException && error.name === 'AbortError') {
         return;
       }
@@ -107,6 +110,10 @@ export function usePdfExtraction() {
         code: ERROR_CODE.INTERNAL_ERROR,
         message: 'An unexpected client error occurred during upload.',
       });
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
     }
   };
 
