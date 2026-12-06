@@ -108,6 +108,7 @@ tests/
 
 ## Key decisions
 
+- **Deterministic local parsing over LLMs or agentic workflows:** Verbatim PDF text extraction is a deterministic parsing problem; reading PDF streams locally avoids hallucination/paraphrasing risk, third-party data transfer, token cost, and agent orchestration overhead, while leaving a clean foundation for downstream AI or scan-only OCR.
 - **Full-stack Node API + pure core over pure client SPA:** Shows server-side validation, resource isolation, and privacy-safe logging while keeping `src/core` runtime-agnostic (`Uint8Array -> Result`).
 - **`unpdf@2.2.3` over `pdf-parse`, `pdf2json`, or `mupdf`:** Ships patched PDF.js `6.5.438` with zero native dependencies, MIT license, and built-in `inspectPages()` for exact image-coverage scan detection.
 - **`worker_threads` hard timeouts + V8 `resourceLimits`:** `Promise.race` cannot interrupt CPU-bound parsing or contain decompression bombs; terminating an isolated worker keeps the HTTP server healthy.

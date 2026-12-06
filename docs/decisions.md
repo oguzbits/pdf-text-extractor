@@ -6,18 +6,32 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 | ID     | Topic                                 | Decision                                                                                                            |
 | :----- | :------------------------------------ | :------------------------------------------------------------------------------------------------------------------ |
-| ADR-01 | Architecture & Stack                  | Single-package TS full-stack: Hono API + React/Vite UI, plain CSS, native `fetch` (6 runtime deps)                  |
-| ADR-02 | PDF Extraction Engine                 | `unpdf@2.2.3` (MIT, bundles `pdfjs-dist@6.5.438`)                                                                   |
-| ADR-03 | Worker Isolation & Limits             | Node `worker_threads` with hard timeout, V8 `resourceLimits`, and `AbortSignal`                                     |
-| ADR-04 | Scan & Blank Page Detection           | Page-level `text` / `empty` / `scanned` + lazy `inspectPages()` + `partial_scan`                                    |
-| ADR-05 | Layout, Annotations & Normalization   | Geometry line/paragraph assembly, visible `FreeText`/`Widget` annotations (no `Hidden`/`NoView`), NFC + PUA mapping |
-| ADR-06 | Privacy, HTTP & Validation            | In-memory only, `%PDF-` magic bytes, allowlisted logs, `secureHeaders`, `no-store`                                  |
-| ADR-07 | Synthetic Test Fixtures               | `pdfkit@0.21.0` deterministic fixture generator                                                                     |
-| ADR-08 | CI, Docker & Deterministic Guardrails | Minimal GitHub Actions CI, single `Dockerfile` (`--read-only`), ESLint import guards, `.agents/hooks.json`          |
+| ADR-01 | Deterministic Parsing vs. LLM / Agent | Deterministic local PDF parsing; no LLMs, vision APIs, or agentic orchestration                                     |
+| ADR-02 | Architecture & Stack                  | Single-package TS full-stack: Hono API + React/Vite UI, plain CSS, native `fetch` (6 runtime deps)                  |
+| ADR-03 | PDF Extraction Engine                 | `unpdf@2.2.3` (MIT, bundles `pdfjs-dist@6.5.438`)                                                                   |
+| ADR-04 | Worker Isolation & Limits             | Node `worker_threads` with hard timeout, V8 `resourceLimits`, and `AbortSignal`                                     |
+| ADR-05 | Scan & Blank Page Detection           | Page-level `text` / `empty` / `scanned` + lazy `inspectPages()` + `partial_scan`                                    |
+| ADR-06 | Layout, Annotations & Normalization   | Geometry line/paragraph assembly, visible `FreeText`/`Widget` annotations (no `Hidden`/`NoView`), NFC + PUA mapping |
+| ADR-07 | Privacy, HTTP & Validation            | In-memory only, `%PDF-` magic bytes, allowlisted logs, `secureHeaders`, `no-store`                                  |
+| ADR-08 | Synthetic Test Fixtures               | `pdfkit@0.21.0` deterministic fixture generator                                                                     |
+| ADR-09 | CI, Docker & Deterministic Guardrails | Minimal GitHub Actions CI, single `Dockerfile` (`--read-only`), ESLint import guards, `.agents/hooks.json`          |
 
 ---
 
-## ADR-01: Single-Package Full-Stack (Hono + React/Vite, Zero UI/Query Libraries)
+## ADR-01: Deterministic Local Parsing over LLMs & Agentic Workflows
+
+- **Decision:** Implement PDF text extraction as a single, deterministic, local parsing pipeline (`Uint8Array -> ExtractResponse`) with zero LLM calls, zero external vision APIs, and zero agentic orchestration.
+- **Rejected Alternatives:**
+  - _Multimodal LLM or cloud vision API transcription:_ Probabilistic generation risks silent paraphrasing, omitted clauses, or altered numbers/dates in verbatim document text; transmits potentially confidential files to third-party infrastructure (privacy, DPA, and API-key overhead); adds high latency, per-token cost, and context-window limits for text that born-digital PDFs already encode deterministically.
+  - _Agentic workflow (planner / tool-calling / self-critique loop):_ Multi-step agent orchestration fits open-ended reasoning tasks with ambiguous branching — not a single-step, well-specified data transformation (`bytes -> page text`). Introducing an agent loop adds non-determinism, failure modes, latency, and complexity without improving extraction accuracy.
+- **Rationale:** Verbatim text extraction from a PDF text layer is fundamentally a deterministic parsing problem: local parsing runs in milliseconds at zero marginal cost, produces reproducible and auditable output, and preserves strict in-memory privacy with zero outbound network traffic. This also draws a clean architectural boundary for future product stages: LLMs or agentic workflows belong _downstream_ on top of this deterministic text layer (e.g., structured contract-field extraction with source citations) or as a targeted OCR/vision fallback invoked solely for pages explicitly classified as `scanned` (ADR-05).
+- **Sources:**
+  - Project scope & privacy requirements (`docs/scope.md`)
+  - PDF 1.7 Specification (ISO 32000-1 §9, Text — deterministic content-stream text operators)
+
+---
+
+## ADR-02: Single-Package Full-Stack (Hono + React/Vite, Zero UI/Query Libraries)
 
 - **Decision:** Build a single-package TypeScript project with only 6 runtime dependencies (`unpdf`, `hono`, `@hono/node-server`, `zod`, `react`, `react-dom`): Hono Node.js API (`src/server` with dependency-injected `createApp(deps)`, `X-Request-Id` correlation, and graceful `SIGTERM`/`SIGINT` shutdown), pure extraction core (`src/core`), shared Zod contracts (`src/shared`), and a React + Vite frontend (`src/web`) using plain CSS design tokens, native `fetch` + `AbortController`, and an explicit discriminated-union state machine (`idle | loading | success | error`).
 - **Rejected Alternatives:**
@@ -33,7 +47,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ---
 
-## ADR-02: PDF Extraction Library — `unpdf@2.2.3`
+## ADR-03: PDF Extraction Library — `unpdf@2.2.3`
 
 - **Decision:** Pin `unpdf@2.2.3` (MIT) using its bundled serverless PDF.js build (`pdfjs-dist@6.5.438`). Use `getDocumentProxy(data, { maxImageSize: 16_777_216, useWorkerFetch: false, enableXfa: false, disableFontFace: true, verbosity: 0 })` (PDF.js v6 removed `eval()` / `isEvalSupported` altogether), check `pdf.numPages` before extraction, extract and normalize page-by-page while enforcing `MAX_EXTRACTED_CHARS`, lazily call `inspectPages(pdf)` only when low-text pages exist, and always release resources via `pdf.loadingTask.destroy()`.
 - **Rejected Alternatives:**
@@ -41,7 +55,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
   - _`pdf-parse@2.4.5` (Apache-2.0):_ Last modified 2025-10-29; hard-depends on outdated `pdfjs-dist@5.4.296` and native binary `@napi-rs/canvas@0.1.80`.
   - _`pdf2json@4.1.1` (Apache-2.0):_ Node-only PDF.js fork with historical CVE baggage (CVE-2020-19463..19475, CVE-2024-28699) and awkward URL-encoded JSON output.
   - _`mupdf@1.28.6` (AGPL-3.0-or-later):_ Copyleft license incompatible with typical commercial SaaS usage without a paid commercial license.
-- **Rationale:** `unpdf@2.2.3` (updated 2026-11-26) ships zero native dependencies, bundles `pdfjs-dist@6.5.438` with the viewer/scripting layer stripped (free of CVE-2024-4367 `<4.2.67` and CVE-2026-16633 `>=5.6.83 <6.2.108`), and provides `inspectPages()` out of the box for exact union image-coverage and invisible-OCR-text measurement. Trade-off: requires Node.js `>=24` (ESM-only), mitigated by `.nvmrc`, `package.json#engines`, and the optional `Dockerfile` (ADR-08).
+- **Rationale:** `unpdf@2.2.3` (updated 2026-11-26) ships zero native dependencies, bundles `pdfjs-dist@6.5.438` with the viewer/scripting layer stripped (free of CVE-2024-4367 `<4.2.67` and CVE-2026-16633 `>=5.6.83 <6.2.108`), and provides `inspectPages()` out of the box for exact union image-coverage and invisible-OCR-text measurement. Trade-off: requires Node.js `>=24` (ESM-only), mitigated by `.nvmrc`, `package.json#engines`, and the optional `Dockerfile` (ADR-09).
 - **Sources:**
   - `unpdf@2.2.3` (`github.com/unjs/unpdf`: `package.json`, `README.md`, `src/utils.ts`, `src/text.ts`, `src/inspect.ts`)
   - `pdfjs-dist@6.5.438` (`mozilla.github.io/pdf.js`, npm registry)
@@ -50,7 +64,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ---
 
-## ADR-03: Worker Isolation, Hard Timeouts, Memory Caps & Cancellation
+## ADR-04: Worker Isolation, Hard Timeouts, Memory Caps & Cancellation
 
 - **Decision:** Run PDF parsing in a dedicated Node.js `node:worker_threads` worker per request (bounded by `MAX_CONCURRENT_EXTRACTIONS = 3`) with:
   1. Hard timeout termination (`worker.terminate()` after `10 s`),
@@ -67,7 +81,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ---
 
-## ADR-04: Page-Level Scan, Empty, and Hybrid Classification (with Lazy `inspectPages`)
+## ADR-05: Page-Level Scan, Empty, and Hybrid Classification (with Lazy `inspectPages`)
 
 - **Decision:** First extract normalized text per page (`extractText`). Only when at least one page has fewer than `MIN_TEXT_CHARS` (`20` non-whitespace characters) call `inspectPages(pdf)` to measure `imageCount` and `imageCoverage` (`0..1`), classifying each page as `'text'`, `'empty'`, or `'scanned'` and the document as `'text'`, `'partial_scan'`, `'scanned'`, or `'empty'`.
 - **Rejected Alternatives:**
@@ -80,7 +94,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ---
 
-## ADR-05: Line/Paragraph Reconstruction & German Text Normalization
+## ADR-06: Line/Paragraph Reconstruction & German Text Normalization
 
 - **Decision:** Reconstruct lines and paragraphs deterministically from PDF.js `TextItem` geometry (`assemblePageText`: baseline Y grouping tolerant of superscripts, horizontal X-gap word-space recovery, and adaptive `\n\n` paragraph breaks using the page's median line spacing with a `1.6x` font-size floor), and append visible filled PDF `FreeText` and AcroForm `Widget` text/choice annotation values (`extract-annotations.ts`, excluding `Hidden` `0x02` and `NoView` `0x20` annotations) ordered top-to-bottom. Then apply a pure, idempotent `normalizePageText()` pipeline: normalize line endings (`\r\n`/`\r` → `\n`), strip control characters and BOM (preserving `\t` and `\n`), map common Windows Wingdings/Symbol Private Use Area checkboxes/bullets (`U+F06F`, `U+F0FE`, `U+F0FD`, `U+F0B7`, etc.) to standard Unicode (`☐`, `☑`, `☒`, `•`), normalize Unicode to **NFC** (`.normalize('NFC')`), remove soft hyphens (`\u00AD`), and collapse 3+ consecutive newlines to `\n\n`. Preserve hard line breaks and hard hyphens (`-`) verbatim.
 - **Rejected Alternatives:**
@@ -92,7 +106,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ---
 
-## ADR-06: Privacy, Content-Based Validation, HTTP & UI Hardening
+## ADR-07: Privacy, Content-Based Validation, HTTP & UI Hardening
 
 - **Decision:**
   - Buffer uploads strictly in memory via Hono streaming `bodyLimit` + Web `FormData` + explicit byte-length checks (never trust `Content-Length` alone; never write to OS temp dirs or disk).
@@ -112,7 +126,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ---
 
-## ADR-07: Synthetic Test Fixture Generation with `pdfkit@0.21.0`
+## ADR-08: Synthetic Test Fixture Generation with `pdfkit@0.21.0`
 
 - **Decision:** Generate all test PDFs programmatically via `tests/fixtures/generate.ts` using `pdfkit@0.21.0` (MIT) and `@types/pdfkit@0.17.7` as dev dependencies, complemented by minimal readable ASCII PDFs directly in code (`createNoPageContentsPdf`, `createVisibleAndHiddenAnnotationsPdf`) for low-level spec edge cases that `pdfkit` does not emit.
 - **Rejected Alternatives:**
@@ -124,7 +138,7 @@ All library versions, licenses, APIs, and security advisories below were verifie
 
 ---
 
-## ADR-08: Lightweight CI, Single-Container `Dockerfile` & Deterministic Guardrails
+## ADR-09: Lightweight CI, Single-Container `Dockerfile` & Deterministic Guardrails
 
 - **Decision:**
   - Add a minimal `.github/workflows/ci.yml` running `pnpm check` (`typecheck`, `lint`, `format:check`), `pnpm test`, `pnpm build`, and `pnpm audit --prod --audit-level=high` on `main` using SHA-pinned GitHub Actions, `permissions: { contents: read }`, `persist-credentials: false`, and `require-lockfile: true`.
