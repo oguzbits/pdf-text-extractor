@@ -9,4 +9,5 @@ coverage
 .env.*
 *.log
 *.pdf
+tmp
 .DS_Store

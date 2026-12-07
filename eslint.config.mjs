@@ -22,7 +22,7 @@ const NO_PROCESS_ENV_RULE = {
 };
 
 export default defineConfig([
-  globalIgnores(['dist/**', 'coverage/**', 'node_modules/**', 'pnpm-lock.yaml']),
+  globalIgnores(['dist/**', 'coverage/**', 'node_modules/**', 'tmp/**', 'pnpm-lock.yaml']),
   js.configs.recommended,
   tseslint.configs.recommended,
   {
